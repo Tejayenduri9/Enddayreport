@@ -3,7 +3,9 @@
 // from Firebase console -> Project settings -> Service accounts). Admin calls
 // bypass firestore.rules, so only use this after requireUser(..., ["admin"]).
 
-const SCOPES = "https://www.googleapis.com/auth/cloud-platform https://www.googleapis.com/auth/identitytoolkit";
+import { fromFields, toFields } from "./firestoreValues.js";
+
+const SCOPES ="https://www.googleapis.com/auth/cloud-platform https://www.googleapis.com/auth/identitytoolkit";
 
 const b64url = (bytes) =>
   btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -16,7 +18,7 @@ function pemToPkcs8(pem) {
 
 // Accepts the key file's JSON as pasted, also when wrapped in quotes or
 // base64-encoded. Errors describe the value's shape, never its content.
-function parseServiceAccount(raw) {
+export function parseServiceAccount(raw) {
   let text = String(raw).trim();
   const attempts = [text];
   if (/^["'].*["']$/s.test(text)) attempts.push(text.slice(1, -1));
@@ -123,6 +125,61 @@ export function adminClient(sa, accessToken) {
 
     deleteDoc(collection, id) {
       return call(`${docsBase}/${collection}/${encodeURIComponent(id)}`, { method: "DELETE" });
+    },
+
+    // One document as plain values, or null if it doesn't exist.
+    async getDoc(collection, id) {
+      const res = await fetch(`${docsBase}/${collection}/${encodeURIComponent(id)}`, { headers: auth });
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error(`GET ${collection}/${id} failed (${res.status}): ${(await res.text()).slice(0, 200)}`);
+      return fromFields((await res.json()).fields);
+    },
+
+    // Replaces the whole document with `data`.
+    setDoc(collection, id, data) {
+      return call(`${docsBase}/${collection}/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fields: toFields(data) }),
+      });
+    },
+
+    // Every doc in a collection with all fields decoded: [{ id, data }]
+    async listAll(collection) {
+      const out = [];
+      let pageToken = "";
+      do {
+        const page = await call(`${docsBase}/${collection}?pageSize=300${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ""}`);
+        for (const d of page.documents || []) out.push({ id: d.name.split("/").pop(), data: fromFields(d.fields) });
+        pageToken = page.nextPageToken || "";
+      } while (pageToken);
+      return out;
+    },
+
+    // Docs whose string `field` is between start and end inclusive: [{ id, data }]
+    async queryRange(collection, field, start, end) {
+      const rows = await call(`${docsBase}:runQuery`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          structuredQuery: {
+            from: [{ collectionId: collection }],
+            where: {
+              compositeFilter: {
+                op: "AND",
+                filters: [
+                  { fieldFilter: { field: { fieldPath: field }, op: "GREATER_THAN_OR_EQUAL", value: { stringValue: start } } },
+                  { fieldFilter: { field: { fieldPath: field }, op: "LESS_THAN_OR_EQUAL", value: { stringValue: end } } },
+                ],
+              },
+            },
+          },
+        }),
+      });
+      return (rows || []).filter((r) => r.document).map((r) => ({
+        id: r.document.name.split("/").pop(),
+        data: fromFields(r.document.fields),
+      }));
     },
   };
 }

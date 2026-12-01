@@ -68,3 +68,40 @@ test("removes records whose login is gone, but not brand-new ones", () => {
     devices: [{ id: "dOld", status: "approved", createdAt: ago(LIMITS.missingLogin + MIN) }, { id: "dNew", status: "pending", createdAt: null }],
   }), { accounts: [], userDocs: ["old"], deviceDocs: ["dOld"] });
 });
+
+test("keeps a login that only has compare-dashboard access", () => {
+  const r = planCleanup({
+    authUsers: [{ uid: "c1", createdAt: ago(LIMITS.orphanPerson * 9) }, { uid: "c2", createdAt: ago(LIMITS.orphanPerson * 9) }],
+    users: [], devices: [], ownerUids: owners, now: NOW,
+    compareUsers: [{ id: "c1", status: "approved", createdAt: ago(LIMITS.orphanPerson * 9) }, { id: "c2", status: "pending", createdAt: ago(MIN) }],
+  });
+  assert.deepEqual(r.accounts, []);
+  assert.deepEqual(r.compareDocs, []);
+});
+
+test("a declined compare-only login is removed like any orphan login", () => {
+  const r = planCleanup({
+    authUsers: [{ uid: "c1", createdAt: ago(LIMITS.orphanPerson + MIN) }],
+    users: [], devices: [], ownerUids: owners, now: NOW,
+    compareUsers: [{ id: "c1", status: "rejected", createdAt: ago(LIMITS.orphanPerson + MIN) }],
+  });
+  assert.deepEqual(r.accounts, ["c1"]);
+});
+
+test("a compare record whose login is gone is removed", () => {
+  const r = planCleanup({
+    authUsers: [], users: [], devices: [], ownerUids: owners, now: NOW,
+    compareUsers: [{ id: "gone", status: "approved", createdAt: ago(LIMITS.missingLogin + MIN) }],
+  });
+  assert.deepEqual(r.compareDocs, ["gone"]);
+});
+
+test("a Spice admin who also has compare access keeps both", () => {
+  const r = planCleanup({
+    authUsers: [{ uid: "a1", createdAt: ago(LIMITS.pendingPerson * 9) }],
+    users: [{ id: "a1", role: "admin", createdAt: ago(LIMITS.pendingPerson * 9) }],
+    devices: [], ownerUids: owners, now: NOW,
+    compareUsers: [{ id: "a1", status: "approved", createdAt: ago(MIN) }],
+  });
+  assert.deepEqual([r.accounts, r.userDocs, r.compareDocs], [[], [], []]);
+});

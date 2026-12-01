@@ -21,16 +21,18 @@ export async function onRequest(context) {
     if (!sa) return json({ skipped: "FIREBASE_SERVICE_ACCOUNT is not set" }, 503);
 
     const admin = adminClient(sa, await getAccessToken(sa));
-    const [authUsers, userDocs, deviceDocs] = await Promise.all([
+    const [authUsers, userDocs, deviceDocs, compareDocs] = await Promise.all([
       admin.listAuthUsers(),
       admin.listDocs("users"),
       admin.listDocs("devices"),
+      admin.listDocs("compareUsers"),
     ]);
 
     const plan = planCleanup({
       authUsers,
       users: userDocs.map((d) => ({ id: d.id, role: d.fields.role, createdAt: d.fields.createdAt })),
       devices: deviceDocs.map((d) => ({ id: d.id, status: d.fields.status, createdAt: d.fields.createdAt })),
+      compareUsers: compareDocs.map((d) => ({ id: d.id, status: d.fields.status, createdAt: d.fields.createdAt })),
       ownerUids: OWNER_UIDS,
     });
 
@@ -38,6 +40,7 @@ export async function onRequest(context) {
     await Promise.all([
       ...plan.userDocs.map((id) => admin.deleteDoc("users", id)),
       ...plan.deviceDocs.map((id) => admin.deleteDoc("devices", id)),
+      ...plan.compareDocs.map((id) => admin.deleteDoc("compareUsers", id)),
     ]);
     if (plan.accounts.length) await admin.deleteAuthUsers(plan.accounts);
 

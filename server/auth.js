@@ -45,7 +45,7 @@ const base64UrlToBytes = (str) => {
 const decodeJson = (part) => JSON.parse(new TextDecoder().decode(base64UrlToBytes(part)));
 
 // Returns the token's payload if valid, otherwise null.
-async function verifyIdToken(token, projectId) {
+export async function verifyIdToken(token, projectId) {
   const parts = token.split(".");
   if (parts.length !== 3) return null;
   const [headerPart, payloadPart, signaturePart] = parts;

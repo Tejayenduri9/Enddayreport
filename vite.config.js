@@ -30,6 +30,9 @@ export default defineConfig(({ mode }) => ({
       input: {
         main: resolve(root, mode === 'karavalli' ? 'index.karavalli.html' : 'index.html'),
         admin: resolve(root, 'admin.html'),
+        // The compare dashboard is a platform page served from enddayreport.pages.dev
+        // (the Spice project), so only the default build ships it.
+        ...(mode === 'karavalli' ? {} : { compare: resolve(root, 'compare.html') }),
       },
     },
   },
