@@ -602,8 +602,17 @@ function App() {
           const allDocsSnap = await getDocs(collection(db, "restaurants"));
           const weekReports = allDocsSnap.docs
             .map((d) => d.data())
-            .filter((r) => r.date >= weekStart && r.date <= weekEnd)
-            .sort((a, b) => (a.date > b.date ? 1 : -1));
+            // Drop any stored copy of the day being submitted — the live form
+            // below is the authoritative version.
+            .filter((r) => r.date >= weekStart && r.date <= weekEnd && r.date !== form.date);
+          // Include the report being submitted right now. It isn't saved to
+          // Firestore yet (the save happens after the email), so without this the
+          // triggering day (e.g. Sunday) would be missing from its own weekly
+          // summary.
+          if (form.date >= weekStart && form.date <= weekEnd) {
+            weekReports.push({ ...form });
+          }
+          weekReports.sort((a, b) => (a.date > b.date ? 1 : -1));
 
           if (weekReports.length > 0) {
             const weekSummary = summarizeReports(weekReports);
@@ -640,8 +649,14 @@ function App() {
           const monthDocsSnap = await getDocs(collection(db, "restaurants"));
           const monthReports = monthDocsSnap.docs
             .map((d) => d.data())
-            .filter((r) => r.date >= monthStart && r.date <= monthEnd)
-            .sort((a, b) => (a.date > b.date ? 1 : -1));
+            .filter((r) => r.date >= monthStart && r.date <= monthEnd && r.date !== form.date);
+          // Include the report being submitted right now — it isn't saved yet,
+          // so without this the last day of the month would be missing from its
+          // own monthly summary and tax audit.
+          if (form.date >= monthStart && form.date <= monthEnd) {
+            monthReports.push({ ...form });
+          }
+          monthReports.sort((a, b) => (a.date > b.date ? 1 : -1));
 
           if (monthReports.length > 0) {
             // Monthly Sales Report
