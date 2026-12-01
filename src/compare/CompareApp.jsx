@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  createUserWithEmailAndPassword, onAuthStateChanged, sendEmailVerification, signOut, updateProfile,
+  createUserWithEmailAndPassword, onAuthStateChanged, signOut, updateProfile,
 } from "firebase/auth";
 import { auth } from "./compareFirebase";
 import { api } from "./api";
@@ -59,19 +59,16 @@ export default function CompareApp() {
     try {
       const cred = await createUserWithEmailAndPassword(auth, email, password);
       updateProfile(cred.user, { displayName: name }).catch(() => {});
-      sendEmailVerification(cred.user).catch(() => {});
     } catch (err) {
       signupName.current = "";
       throw err;
     }
   };
 
-  // The built-in admin needs no access request: once its email is verified the
-  // server treats it as super admin.
+  // The built-in admin needs no access request — the server treats it as super admin.
   const createAdmin = async (password) => {
     const cred = await createUserWithEmailAndPassword(auth, SUPER_ADMIN_EMAIL, password);
     updateProfile(cred.user, { displayName: "EndDay Reports Admin" }).catch(() => {});
-    sendEmailVerification(cred.user).catch(() => {});
   };
 
   const logout = () => signOut(auth);
@@ -93,9 +90,6 @@ export default function CompareApp() {
   }
   if (!me) return <LoadingScreen />;
 
-  if (me.needsVerification) {
-    return <VerifyEmail email={me.email} onDone={() => loadMe({ forceRefresh: true })} onSignOut={logout} />;
-  }
   if (me.status === "none") return <RequestAccess me={me} onSent={() => loadMe()} onSignOut={logout} />;
   if (me.status === "pending") return <Waiting me={me} onCheck={() => loadMe()} onSignOut={logout} />;
   if (me.status === "rejected") {
@@ -180,33 +174,6 @@ function Waiting({ me, onCheck, onSignOut }) {
       <p className="au-p">Thanks, {me.name || me.email}. Your request has been sent. Once the EndDay Reports admin approves it and assigns your restaurants, your dashboard will appear here.</p>
       <div className="au-stack">
         <button className="au-btn primary" onClick={check} disabled={busy}>{busy && <Spinner />}Check again</button>
-        <button className="au-btn" onClick={onSignOut}>Sign out</button>
-      </div>
-    </CompareScreen>
-  );
-}
-
-function VerifyEmail({ email, onDone, onSignOut }) {
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState("");
-  const resend = async () => {
-    try { await sendEmailVerification(auth.currentUser); setNotice(`Verification email sent to ${email}.`); }
-    catch { setNotice("Couldn't send the email right now. Try again in a few minutes."); }
-  };
-  const done = async () => {
-    setBusy(true);
-    await auth.currentUser?.reload().catch(() => {});
-    await onDone();
-    setBusy(false);
-  };
-  return (
-    <CompareScreen subtitle="Restaurant comparison dashboard">
-      <h1 className="au-h">Verify your email</h1>
-      <p className="au-p">{email} is the super-admin login. To protect it, confirm the address first: open the verification link we emailed you, then tap the button below.</p>
-      {notice && <div className="au-alert info" role="status">{notice}</div>}
-      <div className="au-stack">
-        <button className="au-btn primary" onClick={done} disabled={busy}>{busy && <Spinner />}I&apos;ve verified my email</button>
-        <button className="au-btn" onClick={resend}>Resend verification email</button>
         <button className="au-btn" onClick={onSignOut}>Sign out</button>
       </div>
     </CompareScreen>

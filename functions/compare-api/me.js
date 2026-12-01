@@ -32,7 +32,6 @@ export async function onRequest(context) {
       name: record?.name || caller.name || "",
       status: record?.status || "none",
       isSuperAdmin: false,
-      needsVerification: caller.listedSuper && !caller.emailVerified,
       restaurants: mapped,
     });
   } catch (err) {

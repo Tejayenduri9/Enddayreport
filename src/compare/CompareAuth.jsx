@@ -113,7 +113,7 @@ export default function CompareAuth({ onCreateAccount, onCreateAdmin }) {
         <>
           <h1 className="au-h">Create your admin password</h1>
           <p className="au-p">
-            This sets the password for the EndDay Reports admin account. Next, we&apos;ll email a one-time link to {SUPER_ADMIN_EMAIL} to confirm it&apos;s you.
+            This sets the password for the EndDay Reports admin account. You&apos;ll sign in with {SUPER_ADMIN_EMAIL} and this password from now on.
           </p>
         </>
       )}

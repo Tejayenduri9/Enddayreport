@@ -5,7 +5,7 @@
 // functions read or write (firestore.rules leave it closed to browsers):
 //   { email, name, status: "pending" | "approved" | "rejected",
 //     restaurants: ["spice", "karavalli"], createdAt, reviewedAt?, reviewedBy? }
-// The super admin is SUPER_ADMIN_EMAIL (src/platform.js), plus any in SUPER_ADMIN_EMAILS, once verified.
+// The super admin is SUPER_ADMIN_EMAIL (src/platform.js), plus any in SUPER_ADMIN_EMAILS.
 // Sales data is read server-side from each restaurant's own Firebase project with
 // its service account: FIREBASE_SERVICE_ACCOUNT_<KEY> (e.g. _KARAVALLI), falling
 // back to FIREBASE_SERVICE_ACCOUNT when that key belongs to the restaurant.
@@ -83,12 +83,11 @@ export async function compareCaller(context) {
     return json({ error: "Please sign in again." }, 401);
   }
   const email = String(payload.email || "").toLowerCase();
-  const listedSuper = Boolean(email) && superAdminEmails(context.env).includes(email);
-  const emailVerified = payload.email_verified === true;
   return {
-    uid: payload.sub, email, name: payload.name || "", emailVerified, listedSuper,
-    // Email must be verified, so nobody can claim the super-admin address by signing up with it first.
-    isSuperAdmin: listedSuper && emailVerified,
+    uid: payload.sub, email, name: payload.name || "",
+    // No email verification by design: Firebase allows one account per email,
+    // so whoever creates the admin address's password first owns it.
+    isSuperAdmin: Boolean(email) && superAdminEmails(context.env).includes(email),
   };
 }
 
