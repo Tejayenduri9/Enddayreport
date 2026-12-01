@@ -45,24 +45,16 @@ const STALE_CHECK_INTERVAL_MS = 2 * 60 * 1000;
 // 0=Sun, 1=Mon, 2=Tue, 3=Wed, 4=Thu, 5=Fri, 6=Sat
 const WEEKLY_REPORT_TRIGGER_DAY = 0; // Sunday - production
 
-// Business week = Monday through Sunday, minus the restaurant's closed day.
-// weekEnd is always that week's Sunday (the trigger day); weekStart is the
-// first OPEN day of the week, so a restaurant closed on Monday starts Tuesday
-// and one closed on Tuesday still starts Monday (its Tuesday is skipped inside
-// the report instead of dropping Monday). Works no matter which day the summary
-// is triggered on.
-const getBusinessWeekBounds = (dateStr, closedDay = null) => {
+// Business week = Monday through Sunday. The full week is always fetched so a
+// report from the usual closed day (e.g. a Monday the restaurant chose to open)
+// is still counted; the PDF hides the closed day's row only when it has no report.
+const getBusinessWeekBounds = (dateStr) => {
   const [y, m, d] = dateStr.split("-").map(Number);
   const date = new Date(y, m - 1, d);
-  const day = date.getDay(); // 0=Sun,1=Mon,...,6=Sat
-  const daysSinceMonday = (day + 6) % 7; // Monday = day 0 of the week
+  const daysSinceMonday = (date.getDay() + 6) % 7; // Monday = day 0 of the week
   const monday = new Date(y, m - 1, d - daysSinceMonday);
   const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6);
-  // If the week opens on the closed day, start the report on the next day so it
-  // doesn't lead with an empty row; a mid-week closed day is skipped in the PDF.
-  const start = new Date(monday);
-  if (closedDay === 1) start.setDate(start.getDate() + 1); // closed Monday -> start Tuesday
-  return { weekStart: toISO(start), weekEnd: toISO(sunday) };
+  return { weekStart: toISO(monday), weekEnd: toISO(sunday) };
 };
 
 // e.g. "July 2026"
@@ -74,6 +66,19 @@ const isLastDayOfMonth = (dateStr) => {
   const [y, m, d] = dateStr.split("-").map(Number);
   const daysInMonth = new Date(y, m, 0).getDate();
   return d === daysInMonth;
+};
+
+// Should submitting `dateStr` also send the monthly reports? Yes on the last day
+// of the month, and also on the day before when the last day falls on the
+// restaurant's usual closed day — otherwise nobody would submit on the last day
+// and the month would never be closed out. If the restaurant does open on that
+// closed last day, its report triggers again and sends the complete month.
+const isMonthlyTriggerDay = (dateStr, closedDay) => {
+  if (isLastDayOfMonth(dateStr)) return true;
+  if (closedDay == null) return false;
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const next = new Date(y, m - 1, d + 1);
+  return next.getMonth() === m - 1 && isLastDayOfMonth(toISO(next)) && next.getDay() === closedDay;
 };
 
 // First day of the month containing `dateStr`, plus the year/month index for convenience.
@@ -598,7 +603,7 @@ function App() {
 
       if (isWeeklyTriggerDay) {
         try {
-          const { weekStart, weekEnd } = getBusinessWeekBounds(form.date, restaurantClosedDay);
+          const { weekStart, weekEnd } = getBusinessWeekBounds(form.date);
           const allDocsSnap = await getDocs(collection(db, "restaurants"));
           const weekReports = allDocsSnap.docs
             .map((d) => d.data())
@@ -638,12 +643,12 @@ function App() {
       let monthlyLabel = null;
       let auditPdfBase64 = null;
       let monthlyError = null;
-      const isMonthEndDay = isLastDayOfMonth(form.date);
+      const isMonthEndDay = isMonthlyTriggerDay(form.date, restaurantClosedDay);
 
       if (isMonthEndDay) {
         try {
           const { year, monthIndex, monthStart } = getMonthBounds(form.date);
-          const monthEnd = form.date; // today IS the last day of the month
+          const monthEnd = toISO(new Date(year, monthIndex + 1, 0)); // last calendar day of the month
           const label = getMonthLabel(year, monthIndex);
 
           const monthDocsSnap = await getDocs(collection(db, "restaurants"));

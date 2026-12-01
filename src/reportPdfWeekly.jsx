@@ -124,8 +124,11 @@ function buildReportPDF({ title, subtitle, summary, dailyReports, totalLabel, ra
     const [ey, em, ed] = rangeEnd.split("-").map(Number);
     const end = new Date(ey, em - 1, ed);
     for (let cur = new Date(sy, sm - 1, sd); cur <= end; cur.setDate(cur.getDate() + 1)) {
-      if (closedDay != null && cur.getDay() === closedDay) continue; // restaurant closed — not a missing day
-      dayIsos.push(`${cur.getFullYear()}-${String(cur.getMonth()+1).padStart(2,'0')}-${String(cur.getDate()).padStart(2,'0')}`);
+      const iso = `${cur.getFullYear()}-${String(cur.getMonth()+1).padStart(2,'0')}-${String(cur.getDate()).padStart(2,'0')}`;
+      // Usual closed day with no report: restaurant was closed, so leave it out.
+      // If they opened that day and submitted, the row is shown and counted.
+      if (closedDay != null && cur.getDay() === closedDay && !byDate[iso]) continue;
+      dayIsos.push(iso);
     }
   } else {
     dayIsos = (dailyReports || []).map((r) => r.date);
