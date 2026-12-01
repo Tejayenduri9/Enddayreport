@@ -10,6 +10,7 @@ import CompareAuth from "./CompareAuth";
 import CompareDashboard from "./CompareDashboard";
 import CompareAccess from "./CompareAccess";
 import { useAutoRefresh } from "../useAutoRefresh";
+import { SUPER_ADMIN_EMAIL } from "../platform.js";
 import "./compare.css";
 
 export default function CompareApp() {
@@ -65,10 +66,18 @@ export default function CompareApp() {
     }
   };
 
+  // The built-in admin needs no access request: once its email is verified the
+  // server treats it as super admin.
+  const createAdmin = async (password) => {
+    const cred = await createUserWithEmailAndPassword(auth, SUPER_ADMIN_EMAIL, password);
+    updateProfile(cred.user, { displayName: "EndDay Reports Admin" }).catch(() => {});
+    sendEmailVerification(cred.user).catch(() => {});
+  };
+
   const logout = () => signOut(auth);
 
   if (checking) return <LoadingScreen />;
-  if (!user) return <CompareAuth onCreateAccount={createAccount} />;
+  if (!user) return <CompareAuth onCreateAccount={createAccount} onCreateAdmin={createAdmin} />;
 
   if (loadError) {
     return (

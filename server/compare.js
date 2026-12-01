@@ -5,12 +5,13 @@
 // functions read or write (firestore.rules leave it closed to browsers):
 //   { email, name, status: "pending" | "approved" | "rejected",
 //     restaurants: ["spice", "karavalli"], createdAt, reviewedAt?, reviewedBy? }
-// The super admin(s) are the verified emails in the SUPER_ADMIN_EMAILS setting.
+// The super admin is SUPER_ADMIN_EMAIL (src/platform.js), plus any in SUPER_ADMIN_EMAILS, once verified.
 // Sales data is read server-side from each restaurant's own Firebase project with
 // its service account: FIREBASE_SERVICE_ACCOUNT_<KEY> (e.g. _KARAVALLI), falling
 // back to FIREBASE_SERVICE_ACCOUNT when that key belongs to the restaurant.
 
 import { restaurants } from "../src/restaurants.js";
+import { SUPER_ADMIN_EMAIL } from "../src/platform.js";
 import { verifyIdToken } from "./auth.js";
 import { adminClient, getAccessToken, parseServiceAccount } from "./firebaseAdmin.js";
 
@@ -38,6 +39,9 @@ export const restaurantList = () =>
   }));
 
 const emailList = (value) => String(value || "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
+
+/** The built-in super admin plus any extras from the optional SUPER_ADMIN_EMAILS setting. */
+export const superAdminEmails = (env) => [...new Set([SUPER_ADMIN_EMAIL.toLowerCase(), ...emailList(env?.SUPER_ADMIN_EMAILS)])];
 
 /** Which restaurant keys may this caller see? */
 export function allowedKeys(record, isSuperAdmin, allKeys) {
@@ -79,7 +83,7 @@ export async function compareCaller(context) {
     return json({ error: "Please sign in again." }, 401);
   }
   const email = String(payload.email || "").toLowerCase();
-  const listedSuper = Boolean(email) && emailList(context.env.SUPER_ADMIN_EMAILS).includes(email);
+  const listedSuper = Boolean(email) && superAdminEmails(context.env).includes(email);
   const emailVerified = payload.email_verified === true;
   return {
     uid: payload.sub, email, name: payload.name || "", emailVerified, listedSuper,

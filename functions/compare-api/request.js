@@ -1,6 +1,6 @@
 // POST /compare-api/request { name } — ask the super admin for dashboard access.
 import { Resend } from "resend";
-import { COLLECTION, compareCaller, failure, json, platformDb } from "../../server/compare.js";
+import { COLLECTION, compareCaller, failure, json, platformDb, superAdminEmails } from "../../server/compare.js";
 
 export async function onRequest(context) {
   if (context.request.method !== "POST") return new Response("Method Not Allowed", { status: 405 });
@@ -22,8 +22,8 @@ export async function onRequest(context) {
     });
 
     // Let the super admin know there's a request waiting. Best effort only.
-    const supers = String(context.env.SUPER_ADMIN_EMAILS || "").split(",").map((e) => e.trim()).filter(Boolean);
-    if (supers.length && context.env.RESEND_API_KEY) {
+    const supers = superAdminEmails(context.env);
+    if (context.env.RESEND_API_KEY) {
       const origin = new URL(context.request.url).origin;
       await new Resend(context.env.RESEND_API_KEY).emails.send({
         from: context.env.RESEND_FROM || "reports@enddayreports.com",

@@ -1,7 +1,7 @@
 // Run with: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { allowedKeys, rangeError, cleanReports, REPORT_FIELDS } from "./compare.js";
+import { allowedKeys, rangeError, cleanReports, REPORT_FIELDS, superAdminEmails } from "./compare.js";
 
 const ALL = ["spice", "karavalli"];
 
@@ -37,4 +37,9 @@ test("cleanReports keeps one report per date, prefers the date-ID doc, trims fie
   assert.deepEqual(out.map((r) => [r.date, r.cashSale]), [["2026-11-01", "5"], ["2026-11-02", "20"]]);
   assert.deepEqual(Object.keys(out[0]).sort(), [...REPORT_FIELDS].sort());
   assert.equal(out[0].ownerEmails, undefined);
+});
+
+test("admin@enddayreports.com is always a super admin; the setting only adds more", () => {
+  assert.deepEqual(superAdminEmails({}), ["admin@enddayreports.com"]);
+  assert.deepEqual(superAdminEmails({ SUPER_ADMIN_EMAILS: " Owner@Example.com , admin@enddayreports.com" }), ["admin@enddayreports.com", "owner@example.com"]);
 });
