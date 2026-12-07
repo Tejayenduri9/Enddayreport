@@ -661,8 +661,13 @@ function App() {
       let weekLabel = null;
       let weeklyError = null;
       const [checkY, checkM, checkD] = form.date.split("-").map(Number);
+      // Send the weekly report on the trigger day (Sunday) - and also when editing
+      // any day of a week that's already over, so the owners get the corrected
+      // version of a weekly report they already have.
+      const weekIsOver = getBusinessWeekBounds(form.date).weekEnd < today;
       const isWeeklyTriggerDay =
-        new Date(checkY, checkM - 1, checkD).getDay() === WEEKLY_REPORT_TRIGGER_DAY;
+        new Date(checkY, checkM - 1, checkD).getDay() === WEEKLY_REPORT_TRIGGER_DAY ||
+        (isEditMode && weekIsOver);
 
       if (isWeeklyTriggerDay) {
         try {
@@ -706,7 +711,12 @@ function App() {
       let monthlyLabel = null;
       let auditPdfBase64 = null;
       let monthlyError = null;
-      const isMonthEndDay = isMonthlyTriggerDay(form.date, restaurantClosedDay);
+      // Same for the month: the closing day, or an edit to any day of a month
+      // that's already over (resends the corrected Monthly + Tax Audit reports).
+      const { year: editY, monthIndex: editM } = getMonthBounds(form.date);
+      const monthIsOver = toISO(new Date(editY, editM + 1, 0)) < today;
+      const isMonthEndDay =
+        isMonthlyTriggerDay(form.date, restaurantClosedDay) || (isEditMode && monthIsOver);
 
       if (isMonthEndDay) {
         try {
@@ -867,7 +877,9 @@ function App() {
 
       if (isWeeklyTriggerDay) {
         if (weeklyPdfBase64) {
-          successMessage += "\n\n✅ This closes out the week — the Weekly Sales Report was also generated and emailed.";
+          successMessage += isEditMode
+            ? "\n\n✅ The updated Weekly Sales Report for this week was also emailed."
+            : "\n\n✅ This closes out the week — the Weekly Sales Report was also generated and emailed.";
         } else if (weeklyError) {
           successMessage += `\n\n⚠️ Note: the Weekly Sales Report was NOT sent — ${weeklyError}`;
         }
@@ -875,7 +887,9 @@ function App() {
 
       if (isMonthEndDay) {
         if (monthlyPdfBase64) {
-          successMessage += "\n\n✅ This closes out the month — the Monthly Sales Report and the Tax Audit Report were also generated and emailed. Review the audit report, then send it to your auditor from the Tax Audit dashboard whenever you're ready.";
+          successMessage += isEditMode
+            ? "\n\n✅ The updated Monthly Sales Report and Tax Audit Report for this month were also emailed. If the auditor already has this month's report, send them the corrected one from the Tax Audit dashboard."
+            : "\n\n✅ This closes out the month — the Monthly Sales Report and the Tax Audit Report were also generated and emailed. Review the audit report, then send it to your auditor from the Tax Audit dashboard whenever you're ready.";
         } else if (monthlyError) {
           successMessage += `\n\n⚠️ Note: the Monthly Sales Report and Tax Audit Report were NOT sent — ${monthlyError}`;
         }
