@@ -11,7 +11,7 @@ import { restaurantLogo, restaurantName, restaurantSubtitle as reportSubtitle, r
 import { generateWeeklyPDF, generateMonthlyPDF } from "./reportPdfWeekly";
 import { generateAuditPDF } from "./reportPdfAudit";
 import { generatePDF } from "./reportPdf";
-import { summarizeReports, buildTaxAudit, restaurantOnlineNetOf, TAX_EXEMPT_PAID_BY } from "./salesMath";
+import { summarizeReports, buildTaxAudit, restaurantOnlineNetOf, TAX_EXEMPT_PAID_BY, TAX_EXEMPT_PAID_BY_OPTIONS } from "./salesMath";
 
 const emptyCatering = () => ({ cateringDate: "", name: "", paymentType: "", amount: "" });
 const emptyTaxExempt = () => ({ name: "", taxExemptNumber: "", paidBy: "", amount: "" });
@@ -1160,8 +1160,8 @@ function App() {
                             <label>Paid By{started && <span className="rs-required">*</span>}</label>
                             <select name="paidBy" value={entry.paidBy || ""} onChange={(evt) => handleTaxExemptChange(index, evt)}>
                               <option value="">Select how it was paid</option>
-                              {Object.entries(TAX_EXEMPT_PAID_BY).map(([value, label]) => (
-                                <option key={value} value={value}>{label}</option>
+                              {TAX_EXEMPT_PAID_BY_OPTIONS.map((value) => (
+                                <option key={value} value={value}>{TAX_EXEMPT_PAID_BY[value]}</option>
                               ))}
                             </select>
                           </div>

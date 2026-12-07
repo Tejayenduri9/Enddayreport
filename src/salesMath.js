@@ -41,9 +41,12 @@ export const guestsOf = (r) => num(r, "lunchGuests") + num(r, "dinnerGuests");
 export const TAX_EXEMPT_PAID_BY = {
   cash: "Cash",
   creditCard: "Credit Card",
-  restaurantOnline: "Restaurant Online",
-  catering: "Catering (Cheque)",
+  catering: "Cheque", // reduces Cheques Catering
+  restaurantOnline: "Restaurant Online", // no longer offered on the form; kept so older entries still read
 };
+
+// What the daily form offers, in order.
+export const TAX_EXEMPT_PAID_BY_OPTIONS = ["cash", "creditCard", "catering"];
 
 export const taxExemptEntriesOf = (r) =>
   (Array.isArray(r?.taxExemptEntries) ? r.taxExemptEntries : [])
