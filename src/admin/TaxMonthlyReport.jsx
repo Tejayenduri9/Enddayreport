@@ -4,13 +4,18 @@ import { summarizeReports } from "../salesMath";
 
 const fmt = (v) => `$${Number(v || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-const TaxedValue = ({ value }) => {
-  const tax = value * 0.07;
+// `exempt` = tax-exempt sales paid through this channel. The 7% is worked out
+// on the rest only; the exempt amount stays in the sale, so it is added back
+// into Net (Net = sale - tax).
+const TaxedValue = ({ value, exempt = 0 }) => {
+  const taxable = Math.max(0, value - exempt);
+  const tax = taxable * 0.07;
   const net = value - tax;
   return (
     <span className="ad-taxed-value">
       {fmt(value)}
-      <span className="ad-tax-badge">-7% tax: {fmt(tax)}</span>
+      {exempt > 0 && <span className="ad-tax-badge">Tax exempt (no 7%): {fmt(exempt)}</span>}
+      <span className="ad-tax-badge">-7% tax{exempt > 0 ? ` on ${fmt(taxable)}` : ""}: {fmt(tax)}</span>
       <span className="ad-tax-badge net">Net: {fmt(net)}</span>
     </span>
   );
@@ -82,6 +87,12 @@ export default function TaxMonthlyReport({ reports }) {
               <div className="ad-summary-label">Total Guests</div>
               <div className="ad-summary-value">{summary.totalGuests.toLocaleString()}</div>
             </div>
+            {summary.taxExempt > 0 && (
+              <div className="ad-summary-card">
+                <div className="ad-summary-label">Tax Exempt Sales (no tax)</div>
+                <div className="ad-summary-value">{fmt(summary.taxExempt)}</div>
+              </div>
+            )}
             <div className="ad-summary-card">
               <div className="ad-summary-label">Tax (7%)</div>
               <div className="ad-summary-value">{fmt(summary.tax)}</div>
@@ -95,7 +106,7 @@ export default function TaxMonthlyReport({ reports }) {
           <div className="ad-week-detail-grid">
             <div className="ad-week-detail-col">
               <div className="ad-detail-section-label">Cash</div>
-              <div className="ad-detail-row"><span>Cash Sale</span><TaxedValue value={summary.cashSale} /></div>
+              <div className="ad-detail-row"><span>Cash Sale</span><TaxedValue value={summary.cashSale} exempt={summary.taxExemptCash} /></div>
               <div className="ad-detail-row"><span>Cash Tip</span><span>{fmt(summary.cashTip)}</span></div>
               <div className="ad-detail-row bold"><span>Total Cash (incl. Tip)</span><span>{fmt(summary.totalCashIncTip)}</span></div>
             </div>
@@ -103,12 +114,12 @@ export default function TaxMonthlyReport({ reports }) {
               <div className="ad-detail-section-label">Credit Card</div>
               <div className="ad-detail-row"><span>Total CC Settle</span><span>{fmt(summary.totalSettle)}</span></div>
               <div className="ad-detail-row"><span>CC Tip</span><span>{fmt(summary.creditCardTip)}</span></div>
-              <div className="ad-detail-row bold"><span>CC Sale</span><TaxedValue value={summary.creditCardSale} /></div>
+              <div className="ad-detail-row bold"><span>CC Sale</span><TaxedValue value={summary.creditCardSale} exempt={summary.taxExemptCreditCard} /></div>
               <div className="ad-detail-row"><span>Gift Card Redeemed</span><span>{fmt(summary.giftCard)}</span></div>
             </div>
             <div className="ad-week-detail-col">
               <div className="ad-detail-section-label">Online</div>
-              <div className="ad-detail-row"><span>Restaurant Online (Net)</span><TaxedValue value={summary.restaurantOnlineNet} /></div>
+              <div className="ad-detail-row"><span>Restaurant Online (Net)</span><TaxedValue value={summary.restaurantOnlineNet} exempt={summary.taxExemptOnline} /></div>
               <div className="ad-detail-row"><span>Online Tips</span><span>{fmt(summary.restaurantOnlineTips)}</span></div>
               <div className="ad-detail-row"><span>Grubhub</span><TaxedValue value={summary.grubhub} /></div>
               <div className="ad-detail-row"><span>DoorDash</span><TaxedValue value={summary.doordash} /></div>
@@ -117,7 +128,7 @@ export default function TaxMonthlyReport({ reports }) {
             <div className="ad-week-detail-col">
               <div className="ad-detail-section-label">Catering</div>
               <div className="ad-detail-row"><span>Cash Catering</span><span>{fmt(summary.cashCatering)}</span></div>
-              <div className="ad-detail-row"><span>Cheques Catering</span><TaxedValue value={summary.chequesCatering} /></div>
+              <div className="ad-detail-row"><span>Cheques Catering</span><TaxedValue value={summary.chequesCatering} exempt={summary.taxExemptCatering} /></div>
               <div className="ad-detail-row bold"><span>Total Catering</span><span>{fmt(summary.totalCatering)}</span></div>
             </div>
           </div>

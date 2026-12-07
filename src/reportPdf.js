@@ -1,7 +1,7 @@
 import jsPDF from "jspdf";
 import { restaurantLogo as logo, restaurantTheme } from "./restaurantConfig.js";
 import { buildTheme } from "./themeUtils.js";
-import { onlineSaleOf, inHouseSaleOf, saleExclTipOf, tipsOf } from "./salesMath";
+import { onlineSaleOf, inHouseSaleOf, saleExclTipOf, tipsOf, taxExemptEntriesOf, taxExemptOf, TAX_RATE, TAX_EXEMPT_PAID_BY } from "./salesMath";
 
 const T = buildTheme(restaurantTheme);
 
@@ -212,6 +212,45 @@ export function generatePDF(form, cateringNotes) {
       });
       y += 6;
     });
+  }
+
+  const exemptEntries = taxExemptEntriesOf(form);
+  if (exemptEntries.length > 0) {
+    if (y > pageHeight - 40) { doc.addPage(); y = 15; }
+    y += 2;
+    secHeader("TAX EXEMPT SALES (NO 7% TAX)", T.secondary, margin, cw);
+    const tcs = [cw * 0.34, cw * 0.26, cw * 0.2, cw * 0.2];
+    const drawExemptRow = (cells, header) => {
+      let tx = margin;
+      cells.forEach((val, i) => {
+        if (header) {
+          doc.setFillColor(...T.primaryLight);
+          doc.setDrawColor(...T.primaryBorder);
+          doc.rect(tx, y, tcs[i], 6, "FD");
+          doc.setTextColor(...T.primaryDark);
+          doc.setFont("helvetica", "bold").setFontSize(7);
+        } else {
+          doc.setDrawColor(200, 200, 200);
+          doc.rect(tx, y, tcs[i], 6);
+          doc.setFont("helvetica", "normal").setFontSize(7.5).setTextColor(50, 50, 50);
+        }
+        doc.text(String(val), tx + tcs[i] / 2, y + 4.5, { align: "center" });
+        tx += tcs[i];
+      });
+      y += 6;
+    };
+    drawExemptRow(["Name", "Tax Exempt Number", "Paid By", "Amount"], true);
+    exemptEntries.forEach((e) => {
+      if (y > pageHeight - 20) { doc.addPage(); y = 15; }
+      drawExemptRow([e.name || "—", e.taxExemptNumber || "—", TAX_EXEMPT_PAID_BY[e.paidBy] || "—", fmt(e.amount)]);
+    });
+    if (y > pageHeight - 20) { doc.addPage(); y = 15; }
+    const exemptTotal = taxExemptOf(form);
+    doc.setFillColor(...T.primaryLight);
+    doc.rect(margin, y, cw, 6, "F");
+    doc.setFont("helvetica", "bold").setFontSize(7.5).setTextColor(...T.primaryDark);
+    doc.text(`Total Tax Exempt: ${fmt(exemptTotal)}   (7% tax not charged: ${fmt(exemptTotal * TAX_RATE)})`, margin + cw / 2, y + 4.3, { align: "center" });
+    y += 8;
   }
 
   doc.setFillColor(...T.primary);

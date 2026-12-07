@@ -1,5 +1,5 @@
 import { generatePDF } from "../reportPdf";
-import { onlineSaleOf, inHouseSaleOf, saleExclTipOf, totalIncTipOf } from "../salesMath";
+import { onlineSaleOf, inHouseSaleOf, saleExclTipOf, totalIncTipOf, taxExemptEntriesOf, taxExemptOf, TAX_RATE, TAX_EXEMPT_PAID_BY } from "../salesMath";
 
 const fmt = (v) => `$${Number(v || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -90,6 +90,20 @@ export default function ReportDetail({ report, onClose }) {
             <Row label="Total Sale (excl. Tip)" value={fmt(saleExclTipOf(report))} />
             <Row label="Total Sales of the Day (incl. Tip)" value={fmt(totalIncTipOf(report))} bold />
           </div>
+
+          {taxExemptEntriesOf(report).length > 0 && (
+            <div className="ad-detail-section">
+              <div className="ad-detail-section-label">Tax Exempt Sales (no 7% tax)</div>
+              {taxExemptEntriesOf(report).map((e, i) => (
+                <div key={i} className="ad-catering-note">
+                  <div><strong>{e.name || "—"}</strong> · Tax Exempt # {e.taxExemptNumber || "—"}</div>
+                  <div>{TAX_EXEMPT_PAID_BY[e.paidBy] || "—"} · {fmt(e.amount)}</div>
+                </div>
+              ))}
+              <Row label="Total Tax Exempt" value={fmt(taxExemptOf(report))} bold />
+              <Row label="7% Tax Not Charged" value={fmt(taxExemptOf(report) * TAX_RATE)} />
+            </div>
+          )}
 
           {report.cateringNotes && report.cateringNotes.some(c => c.name || c.cateringDate || c.paymentType || c.amount) && (
             <div className="ad-detail-section">

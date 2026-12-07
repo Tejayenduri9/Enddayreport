@@ -34,11 +34,71 @@ export const totalIncTipOf = (r) => saleExclTipOf(r) + tipsOf(r);
 
 export const guestsOf = (r) => num(r, "lunchGuests") + num(r, "dinnerGuests");
 
-// Recorded sale amounts already include 7% tax. Cash catering is not taxed.
-// Gift cards are NOT subtracted here - the taxable base is unchanged from the
-// original tax/audit reports.
-export const taxableSaleOf = (r) =>
+// ---- Tax-exempt sales ----
+// Entered on the daily form: [{ name, taxExemptNumber, paidBy, amount }].
+// `paidBy` says which sale channel the exempt sale was rung up in, so that
+// channel's taxable amount can be reduced.
+export const TAX_EXEMPT_PAID_BY = {
+  cash: "Cash",
+  creditCard: "Credit Card",
+  restaurantOnline: "Restaurant Online",
+  catering: "Catering (Cheque)",
+};
+
+export const taxExemptEntriesOf = (r) =>
+  (Array.isArray(r?.taxExemptEntries) ? r.taxExemptEntries : [])
+    .filter((e) => e && (e.name || e.taxExemptNumber || Number(e.amount)));
+
+// Exempt amount per channel. Entries without a known channel (and reports that
+// only carry the total, e.g. from the compare API) go under `unassigned`.
+export const taxExemptByChannelOf = (r) => {
+  const out = { cash: 0, creditCard: 0, restaurantOnline: 0, catering: 0, unassigned: 0 };
+  const entries = taxExemptEntriesOf(r);
+  if (entries.length === 0) {
+    out.unassigned = num(r, "taxExemptAmount");
+    return out;
+  }
+  entries.forEach((e) => {
+    const key = e.paidBy in TAX_EXEMPT_PAID_BY ? e.paidBy : "unassigned";
+    out[key] += Number(e.amount) || 0;
+  });
+  return out;
+};
+
+export const taxExemptOf = (r) => {
+  const ex = taxExemptByChannelOf(r);
+  return ex.cash + ex.creditCard + ex.restaurantOnline + ex.catering + ex.unassigned;
+};
+
+// The sale channels the 7% applies to, before tax-exempt sales are taken out.
+// Cash catering is not taxed. Gift cards are NOT subtracted here.
+export const taxChannelSaleOf = (r) =>
   num(r, "cashSale") + num(r, "creditCardSale") + onlineSaleOf(r) + num(r, "chequesCatering");
+
+// Each taxed channel with its tax-exempt sales taken out. Recorded sale amounts
+// already include 7% tax - except tax-exempt sales, which carry none.
+export const taxableChannelsOf = (r) => {
+  const ex = taxExemptByChannelOf(r);
+  const less = (v, e) => Math.max(0, v - e);
+  return {
+    cashSale: less(num(r, "cashSale"), ex.cash),
+    creditCardSale: less(num(r, "creditCardSale"), ex.creditCard),
+    restaurantOnline: less(restaurantOnlineNetOf(r), ex.restaurantOnline),
+    grubhub: num(r, "grubhub"),
+    doordash: num(r, "doordash"),
+    uberEats: num(r, "uberEats"),
+    chequesCatering: less(num(r, "chequesCatering"), ex.catering),
+    unassigned: ex.unassigned,
+  };
+};
+
+// The amount the 7% applies to: every taxed channel, minus tax-exempt sales.
+export const taxableSaleOf = (r) => {
+  const c = taxableChannelsOf(r);
+  return Math.max(0,
+    c.cashSale + c.creditCardSale + c.restaurantOnline + c.grubhub + c.doordash + c.uberEats + c.chequesCatering
+    - c.unassigned);
+};
 
 // ---- Multi-day summary (weekly / monthly / custom range / daily tax) ----
 
@@ -62,6 +122,13 @@ export function summarizeReports(reports) {
     chequesCatering: field("chequesCatering"),
     totalSettle: field("totalSettle"),
     giftCard: field("giftCard"),
+    taxExempt: sum(taxExemptOf),
+    // Tax-exempt sales per channel - the tax screens take these out of the
+    // channel before showing its 7%.
+    taxExemptCash: sum((r) => taxExemptByChannelOf(r).cash),
+    taxExemptCreditCard: sum((r) => taxExemptByChannelOf(r).creditCard),
+    taxExemptOnline: sum((r) => taxExemptByChannelOf(r).restaurantOnline),
+    taxExemptCatering: sum((r) => taxExemptByChannelOf(r).catering),
     restaurantOnline: field("restaurantOnline"),
     restaurantOnlineNet: sum(restaurantOnlineNetOf),
     restaurantOnlineTips: field("restaurantOnlineTips"),
@@ -94,6 +161,10 @@ export function buildTaxAudit(reports, year, monthIndex, labelFor) {
   for (let d = 1; d <= daysInMonth; d++) {
     const dateStr = `${year}-${String(monthIndex + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
     const r = reportsByDate[dateStr];
+    // Tax-exempt sales stay in the sale columns and totals (they're real sales);
+    // only the 7% is worked out without them. The exempt total gets its own column.
+    const ex = taxExemptByChannelOf(r);
+    const channelBase = taxChannelSaleOf(r);
     const taxableBase = taxableSaleOf(r);
     dayRows.push({
       dayLabel: labelFor(dateStr),
@@ -109,16 +180,44 @@ export function buildTaxAudit(reports, year, monthIndex, labelFor) {
       cashTip: num(r, "cashTip"),
       creditCardTip: num(r, "creditCardTip"),
       restaurantOnlineTips: num(r, "restaurantOnlineTips"),
+      taxExempt: taxExemptOf(r),
+      taxExemptCash: ex.cash,
+      taxExemptCreditCard: ex.creditCard,
+      taxExemptOnline: ex.restaurantOnline,
+      taxExemptCatering: ex.catering,
+      taxableSale: taxableBase,
+      // 7% on the sales minus the tax-exempt part.
       tax: taxableBase * TAX_RATE,
-      // Net Total is the plain sum of the sale channels (Tax is shown alongside for
-      // reference only, not subtracted here) - tips get added on top for Grand Total.
-      totalWithoutTip: taxableBase,
-      grandTotal: taxableBase + tipsOf(r),
+      // Net Total is the plain sum of the sale channels, exempt sales included
+      // (Tax is shown alongside for reference only, not subtracted here) - tips
+      // get added on top for Grand Total.
+      totalWithoutTip: channelBase,
+      grandTotal: channelBase + tipsOf(r),
+    });
+  }
+
+  // Every tax-exempt sale in the month, for the table at the bottom of the audit.
+  const exemptRows = [];
+  for (const row of dayRows) {
+    taxExemptEntriesOf(reportsByDate[row.dateStr]).forEach((e) => {
+      const amount = Number(e.amount) || 0;
+      exemptRows.push({
+        dateStr: row.dateStr,
+        dayLabel: row.dayLabel,
+        name: e.name || "",
+        taxExemptNumber: e.taxExemptNumber || "",
+        paidBy: TAX_EXEMPT_PAID_BY[e.paidBy] || "",
+        amount,
+        // Tax that would have been charged had the sale not been exempt.
+        taxNotCharged: amount * TAX_RATE,
+      });
     });
   }
 
   const sum = (key) => dayRows.reduce((s, row) => s + row[key], 0);
-  const totalTaxableSale = sum("totalWithoutTip");
+  const totalSale = sum("totalWithoutTip");
+  const totalTaxExempt = sum("taxExempt");
+  const totalTaxableSale = sum("taxableSale");
   const totalTax = sum("tax");
   const restaurantOnline = sum("restaurantOnline");
   const grubhub = sum("grubhub");
@@ -126,10 +225,15 @@ export function buildTaxAudit(reports, year, monthIndex, labelFor) {
   const uberEats = sum("uberEats");
 
   const summary = {
-    totalTaxableSale, totalTax, totalNetSale: totalTaxableSale - totalTax,
+    // Net Sale = all sales (exempt included) minus the 7% charged on the taxable part.
+    totalSale, totalTaxExempt, totalTaxableSale, totalTax, totalNetSale: totalSale - totalTax,
     cashSale: sum("cashSale"), creditCardSale: sum("creditCardSale"),
     restaurantOnline, grubhub, doordash, uberEats,
     chequesCatering: sum("chequesCatering"),
+    taxExemptCash: sum("taxExemptCash"),
+    taxExemptCreditCard: sum("taxExemptCreditCard"),
+    taxExemptOnline: sum("taxExemptOnline"),
+    taxExemptCatering: sum("taxExemptCatering"),
     cashTip: sum("cashTip"), creditCardTip: sum("creditCardTip"), restaurantOnlineTips: sum("restaurantOnlineTips"),
     totalOnline: restaurantOnline + grubhub + doordash + uberEats,
     // Cash Catering excluded per audit rules
@@ -138,5 +242,5 @@ export function buildTaxAudit(reports, year, monthIndex, labelFor) {
     totalTips: sum("cashTip") + sum("creditCardTip") + sum("restaurantOnlineTips"),
   };
 
-  return { dayRows, summary };
+  return { dayRows, summary, exemptRows };
 }

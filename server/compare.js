@@ -26,6 +26,7 @@ export const REPORT_FIELDS = [
   "date", "lunchGuests", "dinnerGuests", "cashSale", "cashTip", "cashCatering", "chequesCatering",
   "totalCatering", "totalSettle", "creditCardTip", "creditCardSale", "giftCard",
   "restaurantOnline", "restaurantOnlineTips", "grubhub", "doordash", "uberEats",
+  "taxExemptAmount", // total only - exempt customers' names and numbers stay server-side
 ];
 
 export const json = (body, status = 200) =>

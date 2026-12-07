@@ -11,9 +11,11 @@ import { restaurantLogo, restaurantName, restaurantSubtitle as reportSubtitle, r
 import { generateWeeklyPDF, generateMonthlyPDF } from "./reportPdfWeekly";
 import { generateAuditPDF } from "./reportPdfAudit";
 import { generatePDF } from "./reportPdf";
-import { summarizeReports, buildTaxAudit } from "./salesMath";
+import { summarizeReports, buildTaxAudit, restaurantOnlineNetOf, TAX_EXEMPT_PAID_BY } from "./salesMath";
 
 const emptyCatering = () => ({ cateringDate: "", name: "", paymentType: "", amount: "" });
+const emptyTaxExempt = () => ({ name: "", taxExemptNumber: "", paidBy: "", amount: "" });
+const taxExemptIsBlank = (e) => !String(e.name || "").trim() && !String(e.taxExemptNumber || "").trim() && !e.paidBy && !String(e.amount || "").trim();
 
 const getToday = () => {
   const now = new Date();
@@ -169,6 +171,8 @@ function App() {
   const cateringRequired =
     (Number(form.cashCatering) || 0) > 0 || (Number(form.chequesCatering) || 0) > 0;
   const [notesOpen, setNotesOpen] = useState(false);
+  const [taxExemptEntries, setTaxExemptEntries] = useState([emptyTaxExempt()]);
+  const [taxExemptOpen, setTaxExemptOpen] = useState(false);
   const [modal, setModal] = useState({ open: false, type: "", title: "", message: "" });
   const [feedback, setFeedback] = useState("");
   const [loading, setLoading] = useState(false);
@@ -198,7 +202,8 @@ function App() {
   ];
   const formIsPristine =
     dataFields.every((k) => !String(form[k] || "").trim()) &&
-    cateringNotes.every((c) => !c.name && !c.cateringDate && !c.paymentType && !c.amount);
+    cateringNotes.every((c) => !c.name && !c.cateringDate && !c.paymentType && !c.amount) &&
+    taxExemptEntries.every(taxExemptIsBlank);
   useAutoRefresh(() =>
     formIsPristine && !loading && !modal.open && !loadModalOpen && !isEditMode
   );
@@ -243,12 +248,14 @@ function App() {
   const isEditModeRef = useRef(isEditMode);
   const modalOpenRef = useRef(modal.open);
   const loadModalOpenRef = useRef(loadModalOpen);
+  const taxExemptRef = useRef(taxExemptEntries);
 
   useEffect(() => { formRef.current = form; }, [form]);
   useEffect(() => { loadingRef.current = loading; }, [loading]);
   useEffect(() => { isEditModeRef.current = isEditMode; }, [isEditMode]);
   useEffect(() => { modalOpenRef.current = modal.open; }, [modal.open]);
   useEffect(() => { loadModalOpenRef.current = loadModalOpen; }, [loadModalOpen]);
+  useEffect(() => { taxExemptRef.current = taxExemptEntries; }, [taxExemptEntries]);
 
   useEffect(() => {
     let cancelled = false;
@@ -259,7 +266,7 @@ function App() {
     const isFormEffectivelyEmpty = () => {
       const f = formRef.current;
       const blank = blankForm();
-      return Object.keys(blank).every((key) => {
+      return taxExemptRef.current.every(taxExemptIsBlank) && Object.keys(blank).every((key) => {
         if (key === "date" || key === "ownerEmails") return true;
         return !f[key];
       });
@@ -330,6 +337,8 @@ function App() {
     setForm(blankForm());
     setCateringNotes([emptyCatering()]);
     setNotesOpen(false);
+    setTaxExemptEntries([emptyTaxExempt()]);
+    setTaxExemptOpen(false);
     setOriginalForm(null);
     setEmailImportPreview(null);
   };
@@ -346,6 +355,18 @@ function App() {
     setCateringNotes(cateringNotes.filter((_, i) => i !== index));
   };
 
+
+  const handleTaxExemptChange = (index, evt) => {
+    const updated = [...taxExemptEntries];
+    updated[index] = { ...updated[index], [evt.target.name]: evt.target.value };
+    setTaxExemptEntries(updated);
+  };
+
+  const addTaxExemptEntry = () => setTaxExemptEntries([...taxExemptEntries, emptyTaxExempt()]);
+  const removeTaxExemptEntry = (index) => {
+    if (taxExemptEntries.length === 1) return;
+    setTaxExemptEntries(taxExemptEntries.filter((_, i) => i !== index));
+  };
 
   // Recomputes every derived/computed field from whatever raw inputs are
   // currently in `updated`. Used both by handleChange (on every keystroke)
@@ -472,6 +493,9 @@ function App() {
       setForm(loadedForm);
       setOriginalForm(loadedForm);
       setCateringNotes(data.cateringNotes || [emptyCatering()]);
+      const savedExempt = (data.taxExemptEntries || []).filter((e) => !taxExemptIsBlank(e));
+      setTaxExemptEntries(savedExempt.length > 0 ? savedExempt : [emptyTaxExempt()]);
+      setTaxExemptOpen(savedExempt.length > 0);
       setEditDocId(existing.id);
       setIsEditMode(true);
       setLoadModalOpen(false);
@@ -511,9 +535,48 @@ function App() {
       });
     }
 
-    if (missing.length > 0 || cateringIssues.length > 0) {
-      const lines = [...missing, ...cateringIssues];
+    // Tax-exempt sales: blank entries are dropped; a started entry needs all three fields.
+    const taxExemptFieldLabels = { name: "Name", taxExemptNumber: "Tax Exempt Number", paidBy: "Paid By", amount: "Amount" };
+    const taxExemptIssues = [];
+    taxExemptEntries.forEach((entry, idx) => {
+      if (taxExemptIsBlank(entry)) return;
+      const missingFields = Object.entries(taxExemptFieldLabels)
+        .filter(([key]) => !String(entry[key] || "").trim() || (key === "amount" && !(Number(entry.amount) > 0)))
+        .map(([, label]) => label);
+      if (missingFields.length > 0) {
+        taxExemptIssues.push(`Tax Exempt ${idx + 1}: ${missingFields.join(", ")}`);
+      }
+    });
+
+    if (missing.length > 0 || cateringIssues.length > 0 || taxExemptIssues.length > 0) {
+      const lines = [...missing, ...cateringIssues, ...taxExemptIssues];
       showModal("error", "Missing Fields", `Please fill in the following fields:\n\n• ${lines.join("\n• ")}`);
+      return;
+    }
+
+    const cleanTaxExempt = taxExemptEntries
+      .filter((e) => !taxExemptIsBlank(e))
+      .map((e) => ({ name: e.name.trim(), taxExemptNumber: e.taxExemptNumber.trim(), paidBy: e.paidBy, amount: Number(e.amount) || 0 }));
+    const taxExemptAmount = cleanTaxExempt.reduce((sum, e) => sum + e.amount, 0);
+    // Everything that gets saved, emailed and counted in the weekly/monthly/tax
+    // reports - the live form plus its catering notes and tax-exempt sales.
+    const reportData = { ...form, cateringNotes, taxExemptEntries: cleanTaxExempt, taxExemptAmount };
+
+    // Exempt sales come out of the channel they were paid through, so they can't
+    // be more than that channel took in.
+    const channelSales = {
+      cash: Number(form.cashSale) || 0,
+      creditCard: Number(form.creditCardSale) || 0,
+      restaurantOnline: restaurantOnlineNetOf(form),
+      catering: Number(form.chequesCatering) || 0,
+    };
+    const fmtUsd = (v) => `$${v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const overLimit = Object.entries(channelSales)
+      .map(([key, sale]) => ({ key, sale, exempt: cleanTaxExempt.filter((e) => e.paidBy === key).reduce((s, e) => s + e.amount, 0) }))
+      .filter(({ sale, exempt }) => exempt > sale + 0.005)
+      .map(({ key, sale, exempt }) => `${TAX_EXEMPT_PAID_BY[key]}: tax exempt ${fmtUsd(exempt)} is more than the ${fmtUsd(sale)} sale`);
+    if (overLimit.length > 0) {
+      showModal("error", "Tax Exempt Too High", `Please check the tax-exempt amounts:\n\n• ${overLimit.join("\n• ")}`);
       return;
     }
 
@@ -590,7 +653,7 @@ function App() {
         }
       }
 
-      const pdfDoc = generatePDF(form, cateringNotes);
+      const pdfDoc = generatePDF(reportData, cateringNotes);
       const pdfBase64 = pdfDoc.output("datauristring").split(",")[1];
 
       // --- If today matches WEEKLY_REPORT_TRIGGER_DAY, also build the weekly (Tue–Sun) summary PDF ---
@@ -615,7 +678,7 @@ function App() {
           // triggering day (e.g. Sunday) would be missing from its own weekly
           // summary.
           if (form.date >= weekStart && form.date <= weekEnd) {
-            weekReports.push({ ...form });
+            weekReports.push(reportData);
           }
           weekReports.sort((a, b) => (a.date > b.date ? 1 : -1));
 
@@ -659,7 +722,7 @@ function App() {
           // so without this the last day of the month would be missing from its
           // own monthly summary and tax audit.
           if (form.date >= monthStart && form.date <= monthEnd) {
-            monthReports.push({ ...form });
+            monthReports.push(reportData);
           }
           monthReports.sort((a, b) => (a.date > b.date ? 1 : -1));
 
@@ -673,9 +736,9 @@ function App() {
             // Tax Audit Report - zero-filled day-by-day, matching the Tax Audit
             // dashboard's own calculation exactly, for the owner to review before
             // manually sending it on to the auditor.
-            const { dayRows, summary: auditSummary } = buildTaxAudit(monthReports, year, monthIndex, shortDate);
+            const { dayRows, summary: auditSummary, exemptRows } = buildTaxAudit(monthReports, year, monthIndex, shortDate);
 
-            const auditDoc = generateAuditPDF({ monthLabel: label, dayRows, summary: auditSummary });
+            const auditDoc = generateAuditPDF({ monthLabel: label, dayRows, summary: auditSummary, exemptRows });
             auditPdfBase64 = auditDoc.output("datauristring").split(",")[1];
           } else {
             monthlyError = "No reports found for this month, so the monthly summary was skipped.";
@@ -711,6 +774,7 @@ function App() {
           grubhub: { label: "Grubhub", money: true },
           doordash: { label: "DoorDash", money: true },
           uberEats: { label: "Uber Eats", money: true },
+          taxExemptAmount: { label: "Tax Exempt Sales", money: true },
           totalRestaurantOnline: { label: "Total Online Sales", money: true },
           totalInHouse: { label: "Total In House", money: true },
           totalRestaurantSales: { label: "Total Restaurant Sales", money: true },
@@ -721,7 +785,7 @@ function App() {
         if (originalForm) {
           Object.entries(fieldLabels).forEach(([key, { label, money }]) => {
             const oldV = Number(originalForm[key] || 0);
-            const newV = Number(form[key] || 0);
+            const newV = Number(reportData[key] || 0);
             if (oldV !== newV) {
               const fmtVal = (v) => money ? fmt2(v) : String(v);
               changedLines.push(`• ${label}: ${fmtVal(oldV)} → ${fmtVal(newV)}`);
@@ -767,11 +831,11 @@ function App() {
           await withTimeout(runTransaction(db, async (tx) => {
             const snap = await tx.get(docRef);
             if (snap.exists()) return; // race: another submission beat us, email already sent, just don't double-write
-            tx.set(docRef, { ...form, cateringNotes, createdAt: new Date() });
+            tx.set(docRef, { ...reportData, createdAt: new Date() });
           }), 20000);
         } else {
           await withTimeout(
-            setDoc(firestoreDoc(db, "restaurants", editDocId), { ...form, cateringNotes, updatedAt: new Date() }, { merge: true }),
+            setDoc(firestoreDoc(db, "restaurants", editDocId), { ...reportData, updatedAt: new Date() }, { merge: true }),
             20000
           );
         }
@@ -1062,6 +1126,53 @@ function App() {
                       </div>
                     ))}
                     <button type="button" className="rs-add-btn" onClick={addCateringEntry}>+ Add Another Entry</button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="rs-section">
+                <button type="button" className="rs-notes-toggle" onClick={() => setTaxExemptOpen(!taxExemptOpen)}>
+                  <span>Tax Exempt Sales</span>
+                  <span className={`rs-notes-arrow${taxExemptOpen ? " open" : ""}`}>
+                    <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2 5l5 5 5-5" stroke="#555" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                  </span>
+                </button>
+                <div className={`rs-notes-body${taxExemptOpen ? " open" : ""}`}>
+                  <div className="rs-notes-inner">
+                    <div className="rs-computed-hint" style={{ fontSize: "12px" }}>
+                      Enter any sale to a tax-exempt customer. It stays in the day&apos;s sales, but the 7% tax is not applied to it. Leave blank if there were none.
+                    </div>
+                    {taxExemptEntries.map((entry, index) => {
+                      const started = !taxExemptIsBlank(entry);
+                      return (
+                        <div key={index} className="rs-catering-entry">
+                          {taxExemptEntries.length > 1 && <button type="button" className="rs-remove-btn" onClick={() => removeTaxExemptEntry(index)}>✕</button>}
+                          <div className="rs-entry-label">Tax Exempt {index + 1}</div>
+                          <div className="rs-field">
+                            <label>Name{started && <span className="rs-required">*</span>}</label>
+                            <input type="text" name="name" value={entry.name} onChange={(evt) => handleTaxExemptChange(index, evt)} placeholder="Customer / organization name" />
+                          </div>
+                          <div className="rs-field">
+                            <label>Tax Exempt Number{started && <span className="rs-required">*</span>}</label>
+                            <input type="text" name="taxExemptNumber" value={entry.taxExemptNumber} onChange={(evt) => handleTaxExemptChange(index, evt)} placeholder="Exemption certificate #" />
+                          </div>
+                          <div className="rs-field">
+                            <label>Paid By{started && <span className="rs-required">*</span>}</label>
+                            <select name="paidBy" value={entry.paidBy || ""} onChange={(evt) => handleTaxExemptChange(index, evt)}>
+                              <option value="">Select how it was paid</option>
+                              {Object.entries(TAX_EXEMPT_PAID_BY).map(([value, label]) => (
+                                <option key={value} value={value}>{label}</option>
+                              ))}
+                            </select>
+                          </div>
+                          <div className="rs-field">
+                            <label>Tax Exempt Amount ($){started && <span className="rs-required">*</span>}</label>
+                            <MoneyInput name="amount" value={entry.amount} onChange={(evt) => handleTaxExemptChange(index, evt)} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                    <button type="button" className="rs-add-btn" onClick={addTaxExemptEntry}>+ Add Another Tax Exempt Sale</button>
                   </div>
                 </div>
               </div>

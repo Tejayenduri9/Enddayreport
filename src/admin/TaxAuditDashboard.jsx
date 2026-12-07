@@ -8,13 +8,18 @@ import { buildTaxAudit } from "../salesMath";
 const fmt = (v) => `$${Number(v || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const fmtPlain = (v) => Number(v || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-const TaxedValue = ({ value }) => {
-  const tax = value * 0.07;
+// `exempt` = tax-exempt sales paid through this channel. The 7% is worked out
+// on the rest only; the exempt amount stays in the sale, so it is added back
+// into Net (Net = sale - tax).
+const TaxedValue = ({ value, exempt = 0 }) => {
+  const taxable = Math.max(0, value - exempt);
+  const tax = taxable * 0.07;
   const net = value - tax;
   return (
     <span className="ad-taxed-value">
       {fmt(value)}
-      <span className="ad-tax-badge">-7% tax: {fmt(tax)}</span>
+      {exempt > 0 && <span className="ad-tax-badge">Tax exempt (no 7%): {fmt(exempt)}</span>}
+      <span className="ad-tax-badge">-7% tax{exempt > 0 ? ` on ${fmt(taxable)}` : ""}: {fmt(tax)}</span>
       <span className="ad-tax-badge net">Net: {fmt(net)}</span>
     </span>
   );
@@ -66,7 +71,7 @@ export default function TaxAuditDashboard({ reports, onBack }) {
     return () => { cancelled = true; };
   }, []);
 
-  const { dayRows, summary } = useMemo(() => {
+  const { dayRows, summary, exemptRows } = useMemo(() => {
     const monthPrefix = `${year}-${String(month + 1).padStart(2, "0")}-`;
     const monthReports = reports.filter((r) => (r.date || "").startsWith(monthPrefix));
     return buildTaxAudit(monthReports, year, month, fullDateLabel);
@@ -82,7 +87,7 @@ export default function TaxAuditDashboard({ reports, onBack }) {
   };
 
   const handleDownload = () => {
-    const pdfDoc = generateAuditPDF({ monthLabel: monthLabel(year, month), dayRows, summary });
+    const pdfDoc = generateAuditPDF({ monthLabel: monthLabel(year, month), dayRows, summary, exemptRows });
     pdfDoc.save(`${monthLabel(year, month)} Audit Report.pdf`);
   };
 
@@ -104,7 +109,7 @@ export default function TaxAuditDashboard({ reports, onBack }) {
       }
 
       const label = monthLabel(year, month);
-      const pdfDoc = generateAuditPDF({ monthLabel: label, dayRows, summary });
+      const pdfDoc = generateAuditPDF({ monthLabel: label, dayRows, summary, exemptRows });
       const pdfBase64 = pdfDoc.output("datauristring").split(",")[1];
 
       // Send to both the auditor and the owner(s) - not just the auditor alone.
@@ -149,6 +154,18 @@ export default function TaxAuditDashboard({ reports, onBack }) {
       </div>
 
       <div className="ad-summary-grid" style={{ marginBottom: "1.25rem" }}>
+        {summary.totalTaxExempt > 0 && (
+          <>
+            <div className="ad-summary-card">
+              <div className="ad-summary-label">Total Sale</div>
+              <div className="ad-summary-value">{fmt(summary.totalSale)}</div>
+            </div>
+            <div className="ad-summary-card">
+              <div className="ad-summary-label">Tax Exempt (No 7%)</div>
+              <div className="ad-summary-value">{fmt(summary.totalTaxExempt)}</div>
+            </div>
+          </>
+        )}
         <div className="ad-summary-card">
           <div className="ad-summary-label">Total Taxable Sale</div>
           <div className="ad-summary-value">{fmt(summary.totalTaxableSale)}</div>
@@ -166,7 +183,7 @@ export default function TaxAuditDashboard({ reports, onBack }) {
       <div className="ad-week-detail-grid" style={{ marginBottom: "1.25rem" }}>
         <div className="ad-week-detail-col">
           <div className="ad-detail-section-label">Cash</div>
-          <div className="ad-detail-row"><span>Cash Sale</span><TaxedValue value={summary.cashSale} /></div>
+          <div className="ad-detail-row"><span>Cash Sale</span><TaxedValue value={summary.cashSale} exempt={summary.taxExemptCash} /></div>
           <div className="ad-detail-row"><span>Cash Tip</span><span>{fmt(summary.cashTip)}</span></div>
           <div className="ad-detail-row bold"><span>Total Cash</span><span>{fmt(summary.totalCashExclCatering)}</span></div>
         </div>
@@ -174,11 +191,11 @@ export default function TaxAuditDashboard({ reports, onBack }) {
           <div className="ad-detail-section-label">Credit Card</div>
           <div className="ad-detail-row"><span>Total CC Settle</span><span>{fmt(summary.totalCcSettle)}</span></div>
           <div className="ad-detail-row"><span>CC Tip</span><span>{fmt(summary.creditCardTip)}</span></div>
-          <div className="ad-detail-row bold"><span>CC Sale</span><TaxedValue value={summary.creditCardSale} /></div>
+          <div className="ad-detail-row bold"><span>CC Sale</span><TaxedValue value={summary.creditCardSale} exempt={summary.taxExemptCreditCard} /></div>
         </div>
         <div className="ad-week-detail-col">
           <div className="ad-detail-section-label">Online</div>
-          <div className="ad-detail-row"><span>Restaurant Online (Net)</span><TaxedValue value={summary.restaurantOnline} /></div>
+          <div className="ad-detail-row"><span>Restaurant Online (Net)</span><TaxedValue value={summary.restaurantOnline} exempt={summary.taxExemptOnline} /></div>
           <div className="ad-detail-row"><span>Online Tips</span><span>{fmt(summary.restaurantOnlineTips)}</span></div>
           <div className="ad-detail-row"><span>Grubhub</span><TaxedValue value={summary.grubhub} /></div>
           <div className="ad-detail-row"><span>DoorDash</span><TaxedValue value={summary.doordash} /></div>
@@ -186,7 +203,7 @@ export default function TaxAuditDashboard({ reports, onBack }) {
         </div>
         <div className="ad-week-detail-col">
           <div className="ad-detail-section-label">Catering</div>
-          <div className="ad-detail-row bold"><span>Catering</span><TaxedValue value={summary.chequesCatering} /></div>
+          <div className="ad-detail-row bold"><span>Catering</span><TaxedValue value={summary.chequesCatering} exempt={summary.taxExemptCatering} /></div>
         </div>
       </div>
 
@@ -229,6 +246,7 @@ export default function TaxAuditDashboard({ reports, onBack }) {
               <th>Uber Eats</th>
               <th>Catering</th>
               <th>Net Total</th>
+              <th>Tax Exempt</th>
               <th>Tax</th>
               <th>Cash Tip</th>
               <th>Credit Tip</th>
@@ -248,6 +266,7 @@ export default function TaxAuditDashboard({ reports, onBack }) {
                 <td>{fmtPlain(r.uberEats)}</td>
                 <td>{fmtPlain(r.chequesCatering)}</td>
                 <td>{fmtPlain(r.totalWithoutTip)}</td>
+                <td>{fmtPlain(r.taxExempt)}</td>
                 <td>{fmtPlain(r.tax)}</td>
                 <td>{fmtPlain(r.cashTip)}</td>
                 <td>{fmtPlain(r.creditCardTip)}</td>
@@ -258,6 +277,46 @@ export default function TaxAuditDashboard({ reports, onBack }) {
           </tbody>
         </table>
       </div>
+
+      <div className="ad-detail-section-label" style={{ marginTop: "1.5rem" }}>Tax Exempt Sales — {monthLabel(year, month)}</div>
+      {exemptRows.length === 0 ? (
+        <div className="ad-empty-state">No tax-exempt sales this month.</div>
+      ) : (
+        <div className="ad-audit-table-wrap">
+          <table className="ad-audit-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Name</th>
+                <th>Tax Exempt Number</th>
+                <th>Paid By</th>
+                <th>Tax Exempt Amount</th>
+                <th>7% Tax Not Charged</th>
+              </tr>
+            </thead>
+            <tbody>
+              {exemptRows.map((e, i) => (
+                <tr key={`${e.dateStr}-${i}`}>
+                  <td className="ad-audit-day">{e.dayLabel}</td>
+                  <td>{e.name}</td>
+                  <td>{e.taxExemptNumber}</td>
+                  <td>{e.paidBy}</td>
+                  <td>{fmtPlain(e.amount)}</td>
+                  <td>{fmtPlain(e.taxNotCharged)}</td>
+                </tr>
+              ))}
+              <tr>
+                <td className="ad-audit-day">TOTAL</td>
+                <td></td>
+                <td></td>
+                <td></td>
+                <td className="ad-audit-total-cell">{fmtPlain(summary.totalTaxExempt)}</td>
+                <td className="ad-audit-total-cell">{fmtPlain(exemptRows.reduce((s, e) => s + e.taxNotCharged, 0))}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

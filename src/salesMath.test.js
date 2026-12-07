@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   tipsOf, onlineSaleOf, inHouseSaleOf, saleExclTipOf, totalIncTipOf, guestsOf,
-  taxableSaleOf, summarizeReports, buildTaxAudit, TAX_RATE,
+  taxableSaleOf, taxableChannelsOf, taxExemptOf, summarizeReports, buildTaxAudit, TAX_RATE,
 } from "./salesMath.js";
 
 // A typical day: every field set, so each formula has something to get wrong.
@@ -98,4 +98,64 @@ test("tax audit has one row per day of the month, zero-filled", () => {
 test("tax audit handles February and leap years", () => {
   assert.equal(buildTaxAudit([], 2026, 1, (d) => d).dayRows.length, 28);
   assert.equal(buildTaxAudit([], 2028, 1, (d) => d).dayRows.length, 29);
+});
+
+// Same day, but $400 of the sales were to tax-exempt customers.
+const exemptDay = {
+  ...day,
+  taxExemptEntries: [
+    { name: "St. Mary's Church", taxExemptNumber: "EX-123", paidBy: "creditCard", amount: "250" },
+    { name: "City School", taxExemptNumber: "EX-456", paidBy: "cash", amount: "150" },
+    { name: "", taxExemptNumber: "", paidBy: "", amount: "" }, // blank entry is ignored
+  ],
+};
+
+test("tax-exempt sales are still sales but come out of their channel's taxable amount", () => {
+  assert.equal(taxExemptOf(exemptDay), 400);
+  assert.equal(saleExclTipOf(exemptDay), saleExclTipOf(day));
+  assert.equal(taxableSaleOf(exemptDay), taxableSaleOf(day) - 400);
+  const c = taxableChannelsOf(exemptDay);
+  assert.equal(c.creditCardSale, 2000 - 250);
+  assert.equal(c.cashSale, 500 - 150);
+  const s = summarizeReports([exemptDay]);
+  assert.equal(s.taxExempt, 400);
+  assert.equal(s.taxExemptCreditCard, 250);
+  assert.equal(s.taxExemptCash, 150);
+  close(s.tax, (taxableSaleOf(day) - 400) * TAX_RATE);
+  close(s.netSalesExclTax, s.totalSale - s.tax);
+});
+
+test("a channel's taxable amount never goes negative", () => {
+  const all = { cashSale: 100, taxExemptEntries: [{ name: "A", taxExemptNumber: "1", paidBy: "cash", amount: 500 }] };
+  assert.equal(taxableSaleOf(all), 0);
+});
+
+test("a stored taxExemptAmount (no entries) still comes out of the taxable total", () => {
+  assert.equal(taxExemptOf({ taxExemptAmount: "75" }), 75);
+  assert.equal(taxableSaleOf({ cashSale: 100, taxExemptAmount: "75" }), 25);
+});
+
+test("tax audit: 7% on the non-exempt part only, exempt sales added back into the totals", () => {
+  const { dayRows, summary, exemptRows } = buildTaxAudit([exemptDay], 2026, 9, (d) => d);
+  const row = dayRows.find((r) => r.dateStr === "2026-10-06");
+  // Sale columns and totals keep the exempt sales...
+  assert.equal(row.creditCardSale, 2000);
+  assert.equal(row.cashSale, 500);
+  assert.equal(row.totalWithoutTip, taxableSaleOf(day));
+  assert.equal(row.grandTotal, taxableSaleOf(day) + tipsOf(day));
+  // ...but the 7% is only on the rest.
+  assert.equal(row.taxExempt, 400);
+  close(row.tax, (taxableSaleOf(day) - 400) * TAX_RATE);
+  assert.equal(summary.totalSale, taxableSaleOf(day));
+  assert.equal(summary.totalTaxExempt, 400);
+  assert.equal(summary.totalTaxableSale, taxableSaleOf(day) - 400);
+  // Net = (sale - exempt) - tax + exempt = sale - tax
+  close(summary.totalNetSale, summary.totalSale - summary.totalTax);
+  assert.equal(summary.totalCcSettle, 2000 + 200);
+  assert.equal(summary.totalCashExclCatering, 500 + 50);
+  assert.deepEqual(
+    exemptRows.map((e) => [e.dateStr, e.name, e.taxExemptNumber, e.paidBy, e.amount]),
+    [["2026-10-06", "St. Mary's Church", "EX-123", "Credit Card", 250], ["2026-10-06", "City School", "EX-456", "Cash", 150]],
+  );
+  close(exemptRows[0].taxNotCharged, 250 * TAX_RATE);
 });

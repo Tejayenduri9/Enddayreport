@@ -6,8 +6,8 @@ const T = buildTheme(restaurantTheme);
 const fmt = (v) => `$${Number(v || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const fmtPlain = (v) => Number(v || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-const HEADERS = ["Date", "Cash Sale", "CC Sale", "Rest.\nOnline", "Grubhub", "DoorDash", "Uber\nEats", "Catering\n(excl. cash)", "Net\nTotal", "Tax", "Cash Tip", "Credit\nTip", "Online\nTip", "Grand\nTotal"];
-const COL_WIDTHS = [46, 36, 36, 36, 32, 32, 32, 40, 38, 32, 32, 32, 32, 40];
+const HEADERS = ["Date", "Cash Sale", "CC Sale", "Rest.\nOnline", "Grubhub", "DoorDash", "Uber\nEats", "Catering\n(excl. cash)", "Net\nTotal", "Tax\nExempt", "Tax", "Cash Tip", "Credit\nTip", "Online\nTip", "Grand\nTotal"];
+const COL_WIDTHS = [46, 36, 36, 36, 32, 32, 32, 40, 38, 32, 32, 32, 32, 32, 40];
 
 /**
  * dayRows: array of { dayLabel, cashSale, creditCardSale, restaurantOnline, grubhub,
@@ -16,7 +16,7 @@ const COL_WIDTHS = [46, 36, 36, 36, 32, 32, 32, 40, 38, 32, 32, 32, 32, 40];
  *   restaurantOnline, grubhub, doordash, uberEats, chequesCatering, cashTip,
  *   creditCardTip, totalCashExclCatering, totalCcSettle }
  */
-export function generateAuditPDF({ monthLabel, dayRows, summary }) {
+export function generateAuditPDF({ monthLabel, dayRows, summary, exemptRows = [] }) {
   const doc = new jsPDF({ orientation: "landscape" });
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
@@ -46,9 +46,16 @@ export function generateAuditPDF({ monthLabel, dayRows, summary }) {
   y = headerH + 10;
 
   // --- Summary strip ---
-  const sumLabels = ["Total Taxable Sale", "Total Tax (7%)", "Net Sale (Tax Removed)"];
-  const sumValues = [fmt(summary.totalTaxableSale), fmt(summary.totalTax), fmt(summary.totalNetSale)];
-  const sumW = cw / 3;
+  const hasExempt = summary.totalTaxExempt > 0;
+  const sumLabels = [
+    ...(hasExempt ? ["Total Sale", "Tax Exempt (No 7%)"] : []),
+    "Total Taxable Sale", "Total Tax (7%)", "Net Sale (Tax Removed)",
+  ];
+  const sumValues = [
+    ...(hasExempt ? [fmt(summary.totalSale), fmt(summary.totalTaxExempt)] : []),
+    fmt(summary.totalTaxableSale), fmt(summary.totalTax), fmt(summary.totalNetSale),
+  ];
+  const sumW = cw / sumLabels.length;
   let sx = margin;
   sumLabels.forEach((label, i) => {
     doc.setFillColor(...T.secondary);
@@ -65,8 +72,10 @@ export function generateAuditPDF({ monthLabel, dayRows, summary }) {
   y += 30;
 
   // --- Cash / Credit Card / Online / Catering breakdown ---
-  const taxOf = (v) => v * 0.07;
-  const netOf = (v) => v - taxOf(v);
+  // The 7% is on the sale minus its tax-exempt part; the exempt part stays in
+  // the sale, so Net = sale - tax.
+  const taxOf = (v, exempt = 0) => Math.max(0, v - exempt) * 0.07;
+  const netOf = (v, exempt = 0) => v - taxOf(v, exempt);
   const colGap = 4;
   const breakdownColW = (cw - colGap * 3) / 4;
   const bxStart = margin;
@@ -81,7 +90,7 @@ export function generateAuditPDF({ monthLabel, dayRows, summary }) {
     doc.line(x, by, x + breakdownColW - colGap, by);
     by += 5;
 
-    rows.forEach(({ label, value, taxed, bold }) => {
+    rows.forEach(({ label, value, taxed, bold, exempt = 0 }) => {
       doc.setFont("helvetica", bold ? "bold" : "normal").setFontSize(8);
       doc.setTextColor(40, 40, 40);
       doc.text(label, x, by);
@@ -90,10 +99,16 @@ export function generateAuditPDF({ monthLabel, dayRows, summary }) {
       if (taxed) {
         doc.setFont("helvetica", "normal").setFontSize(6.5);
         doc.setTextColor(196, 130, 60);
-        doc.text(`-7% tax: ${fmt(taxOf(value))}`, x + breakdownColW - colGap, by, { align: "right" });
+        if (exempt > 0) {
+          doc.text(`Tax exempt (no 7%): ${fmt(exempt)}`, x + breakdownColW - colGap, by, { align: "right" });
+          by += 3.8;
+          doc.text(`-7% tax on ${fmt(value - exempt)}: ${fmt(taxOf(value, exempt))}`, x + breakdownColW - colGap, by, { align: "right" });
+        } else {
+          doc.text(`-7% tax: ${fmt(taxOf(value))}`, x + breakdownColW - colGap, by, { align: "right" });
+        }
         by += 3.8;
         doc.setTextColor(60, 130, 70);
-        doc.text(`Net: ${fmt(netOf(value))}`, x + breakdownColW - colGap, by, { align: "right" });
+        doc.text(`Net: ${fmt(netOf(value, exempt))}`, x + breakdownColW - colGap, by, { align: "right" });
         by += 5.5;
       }
     });
@@ -102,24 +117,24 @@ export function generateAuditPDF({ monthLabel, dayRows, summary }) {
 
   const colBottoms = [
     drawBreakdownCol(bxStart, "CASH", [
-      { label: "Cash Sale", value: summary.cashSale, taxed: true },
+      { label: "Cash Sale", value: summary.cashSale, taxed: true, exempt: summary.taxExemptCash },
       { label: "Cash Tip", value: summary.cashTip },
       { label: "Total Cash", value: summary.totalCashExclCatering, bold: true },
     ]),
     drawBreakdownCol(bxStart + (breakdownColW + colGap), "CREDIT CARD", [
       { label: "Total CC Settle", value: summary.totalCcSettle },
       { label: "CC Tip", value: summary.creditCardTip },
-      { label: "CC Sale", value: summary.creditCardSale, taxed: true, bold: true },
+      { label: "CC Sale", value: summary.creditCardSale, taxed: true, bold: true, exempt: summary.taxExemptCreditCard },
     ]),
     drawBreakdownCol(bxStart + (breakdownColW + colGap) * 2, "ONLINE", [
-      { label: "Restaurant Online", value: summary.restaurantOnline, taxed: true },
+      { label: "Restaurant Online", value: summary.restaurantOnline, taxed: true, exempt: summary.taxExemptOnline },
       { label: "Online Tips", value: summary.restaurantOnlineTips },
       { label: "Grubhub", value: summary.grubhub, taxed: true },
       { label: "DoorDash", value: summary.doordash, taxed: true },
       { label: "Uber Eats", value: summary.uberEats, taxed: true },
     ]),
     drawBreakdownCol(bxStart + (breakdownColW + colGap) * 3, "CATERING", [
-      { label: "Catering", value: summary.chequesCatering, taxed: true, bold: true },
+      { label: "Catering", value: summary.chequesCatering, taxed: true, bold: true, exempt: summary.taxExemptCatering },
     ]),
   ];
 
@@ -167,7 +182,7 @@ export function generateAuditPDF({ monthLabel, dayRows, summary }) {
     const cells = [
       row.dayLabel, fmtPlain(row.cashSale), fmtPlain(row.creditCardSale), fmtPlain(row.restaurantOnline),
       fmtPlain(row.grubhub), fmtPlain(row.doordash), fmtPlain(row.uberEats), fmtPlain(row.chequesCatering),
-      fmtPlain(row.totalWithoutTip), fmtPlain(row.tax), fmtPlain(row.cashTip), fmtPlain(row.creditCardTip),
+      fmtPlain(row.totalWithoutTip), fmtPlain(row.taxExempt), fmtPlain(row.tax), fmtPlain(row.cashTip), fmtPlain(row.creditCardTip),
       fmtPlain(row.restaurantOnlineTips), fmtPlain(row.grandTotal),
     ];
     let cx = margin;
@@ -207,15 +222,16 @@ export function generateAuditPDF({ monthLabel, dayRows, summary }) {
       uberEats: acc.uberEats + r.uberEats,
       chequesCatering: acc.chequesCatering + r.chequesCatering,
       totalWithoutTip: acc.totalWithoutTip + r.totalWithoutTip,
+      taxExempt: acc.taxExempt + r.taxExempt,
       cashTip: acc.cashTip + r.cashTip,
       creditCardTip: acc.creditCardTip + r.creditCardTip,
       restaurantOnlineTips: acc.restaurantOnlineTips + r.restaurantOnlineTips,
       tax: acc.tax + r.tax,
       grandTotal: acc.grandTotal + r.grandTotal,
     }),
-    { cashSale: 0, creditCardSale: 0, restaurantOnline: 0, grubhub: 0, doordash: 0, uberEats: 0, chequesCatering: 0, totalWithoutTip: 0, cashTip: 0, creditCardTip: 0, restaurantOnlineTips: 0, tax: 0, grandTotal: 0 }
+    { cashSale: 0, creditCardSale: 0, restaurantOnline: 0, grubhub: 0, doordash: 0, uberEats: 0, chequesCatering: 0, totalWithoutTip: 0, taxExempt: 0, cashTip: 0, creditCardTip: 0, restaurantOnlineTips: 0, tax: 0, grandTotal: 0 }
   );
-  const totalCells = ["TOTAL", fmtPlain(t.cashSale), fmtPlain(t.creditCardSale), fmtPlain(t.restaurantOnline), fmtPlain(t.grubhub), fmtPlain(t.doordash), fmtPlain(t.uberEats), fmtPlain(t.chequesCatering), fmtPlain(t.totalWithoutTip), fmtPlain(t.tax), fmtPlain(t.cashTip), fmtPlain(t.creditCardTip), fmtPlain(t.restaurantOnlineTips), fmtPlain(t.grandTotal)];
+  const totalCells = ["TOTAL", fmtPlain(t.cashSale), fmtPlain(t.creditCardSale), fmtPlain(t.restaurantOnline), fmtPlain(t.grubhub), fmtPlain(t.doordash), fmtPlain(t.uberEats), fmtPlain(t.chequesCatering), fmtPlain(t.totalWithoutTip), fmtPlain(t.taxExempt), fmtPlain(t.tax), fmtPlain(t.cashTip), fmtPlain(t.creditCardTip), fmtPlain(t.restaurantOnlineTips), fmtPlain(t.grandTotal)];
   let tx2 = margin;
   totalCells.forEach((val, i) => {
     doc.setDrawColor(...T.primaryBorder);
@@ -226,6 +242,58 @@ export function generateAuditPDF({ monthLabel, dayRows, summary }) {
     doc.text(String(val), tx2 + colW[i] / 2, y + 5.3, { align: "center" });
     tx2 += colW[i];
   });
+  y += 8;
+
+  // --- Tax-exempt sales: every exempt sale in the month, at the bottom ---
+  if (exemptRows.length > 0) {
+    const exHeaders = ["Date", "Name", "Tax Exempt Number", "Paid By", "Tax Exempt Amount", "7% Tax Not Charged"];
+    const exW = [cw * 0.17, cw * 0.27, cw * 0.16, cw * 0.14, cw * 0.13, cw * 0.13];
+    const drawExRow = (cells, style) => {
+      let ex = margin;
+      cells.forEach((val, i) => {
+        if (style === "header") {
+          doc.setFillColor(...T.secondary);
+          doc.setDrawColor(150, 150, 150);
+          doc.setTextColor(255, 255, 255);
+          doc.setFont("helvetica", "bold").setFontSize(7);
+        } else if (style === "total") {
+          doc.setFillColor(...T.primaryLight);
+          doc.setDrawColor(...T.primaryBorder);
+          doc.setTextColor(...T.primaryDark);
+          doc.setFont("helvetica", "bold").setFontSize(7.5);
+        } else {
+          doc.setFillColor(255, 255, 255);
+          doc.setDrawColor(215, 215, 215);
+          doc.setTextColor(40, 40, 40);
+          doc.setFont("helvetica", "normal").setFontSize(7);
+        }
+        doc.rect(ex, y, exW[i], 8, "FD");
+        const text = doc.splitTextToSize(String(val), exW[i] - 3)[0] || "";
+        doc.text(text, ex + exW[i] / 2, y + 5.3, { align: "center" });
+        ex += exW[i];
+      });
+      y += 8;
+    };
+    const newPageIfNeeded = (needed) => {
+      if (y + needed > pageHeight - 15) { doc.addPage("landscape"); y = 15; return true; }
+      return false;
+    };
+
+    newPageIfNeeded(30);
+    y += 6;
+    doc.setFont("helvetica", "bold").setFontSize(10);
+    doc.setTextColor(...T.primary);
+    doc.text(`TAX EXEMPT SALES - ${monthLabel.toUpperCase()}`, margin, y);
+    y += 4;
+    drawExRow(exHeaders, "header");
+    exemptRows.forEach((e) => {
+      if (newPageIfNeeded(8)) drawExRow(exHeaders, "header");
+      drawExRow([e.dayLabel, e.name, e.taxExemptNumber, e.paidBy, fmtPlain(e.amount), fmtPlain(e.taxNotCharged)]);
+    });
+    newPageIfNeeded(8);
+    const taxNotCharged = exemptRows.reduce((s, e) => s + e.taxNotCharged, 0);
+    drawExRow(["TOTAL", "", "", "", fmtPlain(summary.totalTaxExempt), fmtPlain(taxNotCharged)], "total");
+  }
 
   const pageCount = doc.internal.getNumberOfPages();
   for (let p = 1; p <= pageCount; p++) {
