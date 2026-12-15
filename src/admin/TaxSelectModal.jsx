@@ -1,3 +1,4 @@
+import { restaurantTaxLabel } from "../restaurantConfig.js";
 export default function TaxSelectModal({ onClose, onSelect }) {
   return (
     <div className="ad-modal-overlay" onClick={onClose}>
@@ -14,7 +15,7 @@ export default function TaxSelectModal({ onClose, onSelect }) {
           <button className="ad-tax-select-option" onClick={() => onSelect("general")}>
             <div className="ad-tax-select-option-title">General</div>
             <div className="ad-tax-select-option-desc">
-              Sales totals with 7% tax applied, same layout as your main dashboard, no charts.
+              Sales totals with {restaurantTaxLabel} tax applied, same layout as your main dashboard, no charts.
             </div>
           </button>
 

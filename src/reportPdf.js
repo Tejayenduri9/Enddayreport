@@ -1,7 +1,7 @@
 import jsPDF from "jspdf";
-import { restaurantLogo as logo, restaurantTheme } from "./restaurantConfig.js";
+import { restaurantLogo as logo, restaurantTheme, restaurantTaxRate, restaurantTaxLabel } from "./restaurantConfig.js";
 import { buildTheme } from "./themeUtils.js";
-import { onlineSaleOf, inHouseSaleOf, saleExclTipOf, tipsOf, taxExemptEntriesOf, taxExemptOf, TAX_RATE, TAX_EXEMPT_PAID_BY } from "./salesMath";
+import { onlineSaleOf, inHouseSaleOf, saleExclTipOf, tipsOf, taxExemptEntriesOf, taxExemptOf, TAX_EXEMPT_PAID_BY } from "./salesMath";
 
 const T = buildTheme(restaurantTheme);
 
@@ -218,7 +218,7 @@ export function generatePDF(form, cateringNotes) {
   if (exemptEntries.length > 0) {
     if (y > pageHeight - 40) { doc.addPage(); y = 15; }
     y += 2;
-    secHeader("TAX EXEMPT SALES (NO 7% TAX)", T.secondary, margin, cw);
+    secHeader(`TAX EXEMPT SALES (NO ${restaurantTaxLabel} TAX)`, T.secondary, margin, cw);
     const tcs = [cw * 0.34, cw * 0.26, cw * 0.2, cw * 0.2];
     const drawExemptRow = (cells, header) => {
       let tx = margin;
@@ -249,7 +249,7 @@ export function generatePDF(form, cateringNotes) {
     doc.setFillColor(...T.primaryLight);
     doc.rect(margin, y, cw, 6, "F");
     doc.setFont("helvetica", "bold").setFontSize(7.5).setTextColor(...T.primaryDark);
-    doc.text(`Total Tax Exempt: ${fmt(exemptTotal)}   (7% tax not charged: ${fmt(exemptTotal * TAX_RATE)})`, margin + cw / 2, y + 4.3, { align: "center" });
+    doc.text(`Total Tax Exempt: ${fmt(exemptTotal)}   (${restaurantTaxLabel} tax not charged: ${fmt(exemptTotal * restaurantTaxRate)})`, margin + cw / 2, y + 4.3, { align: "center" });
     y += 8;
   }
 

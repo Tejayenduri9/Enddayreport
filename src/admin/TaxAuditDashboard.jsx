@@ -1,3 +1,4 @@
+import { restaurantTaxRate, restaurantTaxLabel } from "../restaurantConfig.js";
 import { useState, useMemo, useEffect } from "react";
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import { auth, db } from "../firebase";
@@ -8,18 +9,18 @@ import { buildTaxAudit } from "../salesMath";
 const fmt = (v) => `$${Number(v || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const fmtPlain = (v) => Number(v || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-// `exempt` = tax-exempt sales paid through this channel. The 7% is worked out
+// `exempt` = tax-exempt sales paid through this channel. The tax is worked out
 // on the rest only; the exempt amount stays in the sale, so it is added back
 // into Net (Net = sale - tax).
 const TaxedValue = ({ value, exempt = 0 }) => {
   const taxable = Math.max(0, value - exempt);
-  const tax = taxable * 0.07;
+  const tax = taxable * restaurantTaxRate;
   const net = value - tax;
   return (
     <span className="ad-taxed-value">
       {fmt(value)}
-      {exempt > 0 && <span className="ad-tax-badge">Tax exempt (no 7%): {fmt(exempt)}</span>}
-      <span className="ad-tax-badge">-7% tax{exempt > 0 ? ` on ${fmt(taxable)}` : ""}: {fmt(tax)}</span>
+      {exempt > 0 && <span className="ad-tax-badge">Tax exempt (no {restaurantTaxLabel}): {fmt(exempt)}</span>}
+      <span className="ad-tax-badge">-{restaurantTaxLabel} tax{exempt > 0 ? ` on ${fmt(taxable)}` : ""}: {fmt(tax)}</span>
       <span className="ad-tax-badge net">Net: {fmt(net)}</span>
     </span>
   );
@@ -74,7 +75,7 @@ export default function TaxAuditDashboard({ reports, onBack }) {
   const { dayRows, summary, exemptRows } = useMemo(() => {
     const monthPrefix = `${year}-${String(month + 1).padStart(2, "0")}-`;
     const monthReports = reports.filter((r) => (r.date || "").startsWith(monthPrefix));
-    return buildTaxAudit(monthReports, year, month, fullDateLabel);
+    return buildTaxAudit(monthReports, year, month, fullDateLabel, restaurantTaxRate);
   }, [reports, year, month]);
 
   const shiftMonth = (delta) => {
@@ -161,7 +162,7 @@ export default function TaxAuditDashboard({ reports, onBack }) {
               <div className="ad-summary-value">{fmt(summary.totalSale)}</div>
             </div>
             <div className="ad-summary-card">
-              <div className="ad-summary-label">Tax Exempt (No 7%)</div>
+              <div className="ad-summary-label">Tax Exempt (No {restaurantTaxLabel})</div>
               <div className="ad-summary-value">{fmt(summary.totalTaxExempt)}</div>
             </div>
           </>
@@ -171,7 +172,7 @@ export default function TaxAuditDashboard({ reports, onBack }) {
           <div className="ad-summary-value">{fmt(summary.totalTaxableSale)}</div>
         </div>
         <div className="ad-summary-card">
-          <div className="ad-summary-label">Total Tax (7%)</div>
+          <div className="ad-summary-label">Total Tax ({restaurantTaxLabel})</div>
           <div className="ad-summary-value">{fmt(summary.totalTax)}</div>
         </div>
         <div className="ad-summary-card primary">
@@ -291,7 +292,7 @@ export default function TaxAuditDashboard({ reports, onBack }) {
                 <th>Tax Exempt Number</th>
                 <th>Paid By</th>
                 <th>Tax Exempt Amount</th>
-                <th>7% Tax Not Charged</th>
+                <th>{restaurantTaxLabel} Tax Not Charged</th>
               </tr>
             </thead>
             <tbody>

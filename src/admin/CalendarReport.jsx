@@ -1,3 +1,4 @@
+import { restaurantTaxRate } from "../restaurantConfig.js";
 import { useState, useMemo } from "react";
 import { generateCustomRangePDF } from "../reportPdfWeekly";
 import { summarizeReports, totalIncTipOf } from "../salesMath";
@@ -77,7 +78,7 @@ export default function CalendarReport({ reports, onSelectReport }) {
       .sort((a, b) => (a.date > b.date ? 1 : -1));
   }, [reports, rangeStart, rangeEnd]);
 
-  const summary = useMemo(() => summarizeReports(rangeReports), [rangeReports]);
+  const summary = useMemo(() => summarizeReports(rangeReports, restaurantTaxRate), [rangeReports]);
 
   const handleDownload = () => {
     const pdfDoc = generateCustomRangePDF({

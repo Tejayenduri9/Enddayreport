@@ -16,6 +16,9 @@ export const restaurantName = data.name
 export const restaurantSubtitle = data.subtitle
 export const restaurantLogo = logos[key] ?? logos.spice
 export const restaurantTheme = data.theme
+// Sales tax, as a number for the maths (0.07) and as text for labels ("7%").
+export const restaurantTaxRate = data.taxRate
+export const restaurantTaxLabel = `${Number((data.taxRate * 100).toFixed(3))}%`
 export const firebaseConfig = data.firebase
 export const OWNER_UIDS = data.ownerUids
 // Day of week the restaurant is closed (0=Sun … 6=Sat), or null if open daily.

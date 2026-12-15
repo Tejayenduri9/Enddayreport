@@ -1,5 +1,5 @@
 import jsPDF from "jspdf";
-import { restaurantLogo as logo, restaurantTheme } from "./restaurantConfig.js";
+import { restaurantLogo as logo, restaurantTheme, restaurantTaxLabel } from "./restaurantConfig.js";
 import { buildTheme } from "./themeUtils.js";
 const T = buildTheme(restaurantTheme);
 import { totalIncTipOf } from "./salesMath";
@@ -106,8 +106,8 @@ function buildTaxPDF({ title, subtitle, summary, dailyReports, totalLabel }) {
   y += 2;
 
   secHeader("TAX");
-  if (summary.taxExempt > 0) row("Tax Exempt Sales (no 7% tax)", fmt(summary.taxExempt));
-  row("Tax (7%, extracted)", fmt(summary.tax));
+  if (summary.taxExempt > 0) row(`Tax Exempt Sales (no ${restaurantTaxLabel} tax)`, fmt(summary.taxExempt));
+  row(`Tax (${restaurantTaxLabel}, extracted)`, fmt(summary.tax));
   row("Net Sales (Tax Removed)", fmt(summary.netSalesExclTax), true);
   y += 4;
 

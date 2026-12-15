@@ -1,7 +1,7 @@
 import { useState, useMemo } from "react";
 import { generateWeeklyPDF } from "../reportPdfWeekly";
 import { summarizeReports } from "../salesMath";
-import { restaurantClosedDay } from "../restaurantConfig";
+import { restaurantClosedDay, restaurantTaxRate } from "../restaurantConfig";
 
 const fmt = (v) => `$${Number(v || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -41,7 +41,7 @@ export default function WeeklyReport({ reports }) {
       .sort((a, b) => (a.date > b.date ? 1 : -1));
   }, [reports, weekStart, weekEnd]);
 
-  const summary = useMemo(() => summarizeReports(weekReports), [weekReports]);
+  const summary = useMemo(() => summarizeReports(weekReports, restaurantTaxRate), [weekReports]);
 
   const handleDownload = () => {
     const pdfDoc = generateWeeklyPDF({

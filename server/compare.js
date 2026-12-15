@@ -36,7 +36,7 @@ const toHex = ([r, g, b]) => "#" + [r, g, b].map((v) => v.toString(16).padStart(
 
 export const restaurantList = () =>
   Object.entries(restaurants).map(([key, r]) => ({
-    key, name: r.name, color: toHex(r.theme.primary), closedDay: r.closedDay ?? null,
+    key, name: r.name, color: toHex(r.theme.primary), closedDay: r.closedDay ?? null, taxRate: r.taxRate,
   }));
 
 const emailList = (value) => String(value || "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);

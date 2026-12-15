@@ -7,7 +7,7 @@ import { Icons } from "./icons";
 import { authedFetch } from "./authedFetch";
 import { useAutoRefresh } from "./useAutoRefresh";
 import { collection, addDoc, getDoc, getDocs, doc as firestoreDoc, setDoc, runTransaction, query, where } from "firebase/firestore";
-import { restaurantLogo, restaurantName, restaurantSubtitle as reportSubtitle, restaurantClosedDay } from "./restaurantConfig.js";
+import { restaurantLogo, restaurantName, restaurantSubtitle as reportSubtitle, restaurantClosedDay, restaurantTaxRate, restaurantTaxLabel } from "./restaurantConfig.js";
 import { generateWeeklyPDF, generateMonthlyPDF } from "./reportPdfWeekly";
 import { generateAuditPDF } from "./reportPdfAudit";
 import { generatePDF } from "./reportPdf";
@@ -688,7 +688,7 @@ function App() {
           weekReports.sort((a, b) => (a.date > b.date ? 1 : -1));
 
           if (weekReports.length > 0) {
-            const weekSummary = summarizeReports(weekReports);
+            const weekSummary = summarizeReports(weekReports, restaurantTaxRate);
             const weeklyDoc = generateWeeklyPDF({ weekStart, weekEnd, summary: weekSummary, dailyReports: weekReports, closedDay: restaurantClosedDay });
             weeklyPdfBase64 = weeklyDoc.output("datauristring").split(",")[1];
             weekLabel = `${shortDate(weekStart)} to ${shortDate(weekEnd)}`;
@@ -738,7 +738,7 @@ function App() {
 
           if (monthReports.length > 0) {
             // Monthly Sales Report
-            const monthSummary = summarizeReports(monthReports); // same shape works for any date range
+            const monthSummary = summarizeReports(monthReports, restaurantTaxRate); // same shape works for any date range
             const monthlyDoc = generateMonthlyPDF({ monthLabel: label, summary: monthSummary, dailyReports: monthReports });
             monthlyPdfBase64 = monthlyDoc.output("datauristring").split(",")[1];
             monthlyLabel = label;
@@ -746,7 +746,7 @@ function App() {
             // Tax Audit Report - zero-filled day-by-day, matching the Tax Audit
             // dashboard's own calculation exactly, for the owner to review before
             // manually sending it on to the auditor.
-            const { dayRows, summary: auditSummary, exemptRows } = buildTaxAudit(monthReports, year, monthIndex, shortDate);
+            const { dayRows, summary: auditSummary, exemptRows } = buildTaxAudit(monthReports, year, monthIndex, shortDate, restaurantTaxRate);
 
             const auditDoc = generateAuditPDF({ monthLabel: label, dayRows, summary: auditSummary, exemptRows });
             auditPdfBase64 = auditDoc.output("datauristring").split(",")[1];
@@ -1154,7 +1154,7 @@ function App() {
                 <div className={`rs-notes-body${taxExemptOpen ? " open" : ""}`}>
                   <div className="rs-notes-inner">
                     <div className="rs-computed-hint" style={{ fontSize: "12px" }}>
-                      Enter any sale to a tax-exempt customer. It stays in the day&apos;s sales, but the 7% tax is not applied to it. Leave blank if there were none.
+                      Enter any sale to a tax-exempt customer. It stays in the day&apos;s sales, but the {restaurantTaxLabel} tax is not applied to it. Leave blank if there were none.
                     </div>
                     {taxExemptEntries.map((entry, index) => {
                       const started = !taxExemptIsBlank(entry);

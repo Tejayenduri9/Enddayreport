@@ -5,7 +5,7 @@
  *
  * To add a new restaurant:
  *   1. Add its logo to src/assets/ and wire it in restaurantConfig.js
- *   2. Add an entry here
+ *   2. Add an entry here (including its own taxRate)
  *   3. Create .env.<key> with VITE_OWNER_EMAILS, VITE_PAGE_PIN, VITE_REPORT_PIN
  *   4. Add a Cloudflare Pages project with build command: npm run build:<key>
  *   5. Add "build:<key>" script to package.json
@@ -14,6 +14,7 @@ export const restaurants = {
   spice: {
     name: 'Spice Malabar',
     subtitle: 'Daily Sales Report',
+    taxRate: 0.07, // sales tax: 7%
     closedDay: 1, // Monday (0=Sun, 1=Mon, ... 6=Sat) — excluded from the weekly report
     theme: {
       primary: [196, 82, 0],    // burnt orange — header, footer, banner
@@ -32,6 +33,7 @@ export const restaurants = {
   karavalli: {
     name: 'Karavalli',
     subtitle: 'Daily Report',
+    taxRate: 0.08, // sales tax: 8%
     closedDay: 2, // Tuesday (0=Sun, 1=Mon, ... 6=Sat) — excluded from the weekly report
     theme: {
       primary: [12, 38, 85],     // deep navy — header, footer, banner

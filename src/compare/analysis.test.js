@@ -16,8 +16,8 @@ test("datesIn is inclusive", () => {
 });
 
 test("per-restaurant and combined totals, prior-period change", () => {
-  const a = { key: "a", name: "A", color: "#f00", reports: [rep("2026-11-02", 100), rep("2026-11-03", 300), rep("2026-10-30", 200)] };
-  const b = { key: "b", name: "B", color: "#00f", reports: [rep("2026-11-02", 50)] };
+  const a = { key: "a", name: "A", color: "#f00", taxRate: 0.07, reports: [rep("2026-11-02", 100), rep("2026-11-03", 300), rep("2026-10-30", 200)] };
+  const b = { key: "b", name: "B", color: "#00f", taxRate: 0.07, reports: [rep("2026-11-02", 50)] };
   const out = buildAnalysis([a, b], "2026-11-01", "2026-11-07");
 
   assert.equal(out.rows[0].metrics.totalSale, 400);
@@ -40,6 +40,15 @@ test("per-restaurant and combined totals, prior-period change", () => {
 
 test("matches salesMath for a full report", () => {
   const full = rep("2026-11-02", 500, { totalSettle: 2200, creditCardTip: 200, creditCardSale: 2000, restaurantOnline: 330, restaurantOnlineTips: 30, grubhub: 100, totalCatering: 50 });
-  const out = buildAnalysis([{ key: "a", name: "A", color: "#000", reports: [full] }], "2026-11-01", "2026-11-07");
+  const out = buildAnalysis([{ key: "a", name: "A", color: "#000", taxRate: 0.07, reports: [full] }], "2026-11-01", "2026-11-07");
   assert.equal(out.rows[0].metrics.totalSale, saleExclTipOf(full));
+});
+
+test("combined tax adds each restaurant's tax at its own rate", () => {
+  const a = { key: "a", name: "A", color: "#f00", taxRate: 0.07, reports: [rep("2026-11-02", 100)] };
+  const b = { key: "b", name: "B", color: "#00f", taxRate: 0.08, reports: [rep("2026-11-02", 200)] };
+  const out = buildAnalysis([a, b], "2026-11-01", "2026-11-07");
+  assert.ok(Math.abs(out.rows[1].metrics.tax - 16) < 1e-9);
+  assert.ok(Math.abs(out.combined.metrics.tax - 23) < 1e-9);
+  assert.ok(Math.abs(out.combined.metrics.netExclTax - 277) < 1e-9);
 });

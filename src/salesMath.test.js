@@ -3,8 +3,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   tipsOf, onlineSaleOf, inHouseSaleOf, saleExclTipOf, totalIncTipOf, guestsOf,
-  taxableSaleOf, taxableChannelsOf, taxExemptOf, summarizeReports, buildTaxAudit, TAX_RATE,
+  taxableSaleOf, taxableChannelsOf, taxExemptOf, summarizeReports, buildTaxAudit,
 } from "./salesMath.js";
+import { restaurants } from "./restaurants.js";
+
+const TAX_RATE = 0.07;
 
 // A typical day: every field set, so each formula has something to get wrong.
 const day = {
@@ -62,7 +65,7 @@ test("ignores stale stored totals and rebuilds from raw fields", () => {
 
 test("summary totals equal the sum of the daily totals", () => {
   const other = { ...day, date: "2026-10-07", cashSale: 800, giftCard: 0, creditCardTip: 75 };
-  const s = summarizeReports([day, other]);
+  const s = summarizeReports([day, other], TAX_RATE);
   close(s.totalSale, saleExclTipOf(day) + saleExclTipOf(other));
   close(s.totalTips, tipsOf(day) + tipsOf(other));
   close(s.totalAmountIncTip, totalIncTipOf(day) + totalIncTipOf(other));
@@ -75,13 +78,13 @@ test("summary totals equal the sum of the daily totals", () => {
 });
 
 test("summary of no reports is all zeros", () => {
-  const s = summarizeReports([]);
+  const s = summarizeReports([], TAX_RATE);
   assert.equal(s.totalAmountIncTip, 0);
   assert.equal(s.tax, 0);
 });
 
 test("tax audit has one row per day of the month, zero-filled", () => {
-  const { dayRows, summary } = buildTaxAudit([day], 2026, 9, (d) => d);
+  const { dayRows, summary } = buildTaxAudit([day], 2026, 9, (d) => d, TAX_RATE);
   assert.equal(dayRows.length, 31);
   const filled = dayRows.find((r) => r.dateStr === "2026-10-06");
   assert.equal(filled.hasData, true);
@@ -96,8 +99,8 @@ test("tax audit has one row per day of the month, zero-filled", () => {
 });
 
 test("tax audit handles February and leap years", () => {
-  assert.equal(buildTaxAudit([], 2026, 1, (d) => d).dayRows.length, 28);
-  assert.equal(buildTaxAudit([], 2028, 1, (d) => d).dayRows.length, 29);
+  assert.equal(buildTaxAudit([], 2026, 1, (d) => d, TAX_RATE).dayRows.length, 28);
+  assert.equal(buildTaxAudit([], 2028, 1, (d) => d, TAX_RATE).dayRows.length, 29);
 });
 
 // Same day, but $400 of the sales were to tax-exempt customers.
@@ -117,7 +120,7 @@ test("tax-exempt sales are still sales but come out of their channel's taxable a
   const c = taxableChannelsOf(exemptDay);
   assert.equal(c.creditCardSale, 2000 - 250);
   assert.equal(c.cashSale, 500 - 150);
-  const s = summarizeReports([exemptDay]);
+  const s = summarizeReports([exemptDay], TAX_RATE);
   assert.equal(s.taxExempt, 400);
   assert.equal(s.taxExemptCreditCard, 250);
   assert.equal(s.taxExemptCash, 150);
@@ -136,7 +139,7 @@ test("a stored taxExemptAmount (no entries) still comes out of the taxable total
 });
 
 test("tax audit: 7% on the non-exempt part only, exempt sales added back into the totals", () => {
-  const { dayRows, summary, exemptRows } = buildTaxAudit([exemptDay], 2026, 9, (d) => d);
+  const { dayRows, summary, exemptRows } = buildTaxAudit([exemptDay], 2026, 9, (d) => d, TAX_RATE);
   const row = dayRows.find((r) => r.dateStr === "2026-10-06");
   // Sale columns and totals keep the exempt sales...
   assert.equal(row.creditCardSale, 2000);
@@ -158,4 +161,19 @@ test("tax audit: 7% on the non-exempt part only, exempt sales added back into th
     [["2026-10-06", "St. Mary's Church", "EX-123", "Credit Card", 250], ["2026-10-06", "City School", "EX-456", "Cash", 150]],
   );
   close(exemptRows[0].taxNotCharged, 250 * TAX_RATE);
+});
+
+test("each restaurant uses its own tax rate", () => {
+  assert.equal(restaurants.spice.taxRate, 0.07);
+  assert.equal(restaurants.karavalli.taxRate, 0.08);
+  const taxable = taxableSaleOf(exemptDay);
+  close(summarizeReports([exemptDay], restaurants.karavalli.taxRate).tax, taxable * 0.08);
+  const { summary, exemptRows } = buildTaxAudit([exemptDay], 2026, 9, (d) => d, restaurants.karavalli.taxRate);
+  close(summary.totalTax, taxable * 0.08);
+  close(exemptRows[0].taxNotCharged, 250 * 0.08);
+});
+
+test("working out tax without a rate is an error, not a silent default", () => {
+  assert.throws(() => summarizeReports([day]), /tax rate/);
+  assert.throws(() => buildTaxAudit([day], 2026, 9, (d) => d), /tax rate/);
 });

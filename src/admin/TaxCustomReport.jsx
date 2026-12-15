@@ -1,21 +1,22 @@
+import { restaurantTaxRate, restaurantTaxLabel } from "../restaurantConfig.js";
 import { useState, useMemo } from "react";
 import { generateTaxCustomRangePDF } from "../reportPdfTax";
 import { summarizeReports, totalIncTipOf } from "../salesMath";
 
 const fmt = (v) => `$${Number(v || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-// `exempt` = tax-exempt sales paid through this channel. The 7% is worked out
+// `exempt` = tax-exempt sales paid through this channel. The tax is worked out
 // on the rest only; the exempt amount stays in the sale, so it is added back
 // into Net (Net = sale - tax).
 const TaxedValue = ({ value, exempt = 0 }) => {
   const taxable = Math.max(0, value - exempt);
-  const tax = taxable * 0.07;
+  const tax = taxable * restaurantTaxRate;
   const net = value - tax;
   return (
     <span className="ad-taxed-value">
       {fmt(value)}
-      {exempt > 0 && <span className="ad-tax-badge">Tax exempt (no 7%): {fmt(exempt)}</span>}
-      <span className="ad-tax-badge">-7% tax{exempt > 0 ? ` on ${fmt(taxable)}` : ""}: {fmt(tax)}</span>
+      {exempt > 0 && <span className="ad-tax-badge">Tax exempt (no {restaurantTaxLabel}): {fmt(exempt)}</span>}
+      <span className="ad-tax-badge">-{restaurantTaxLabel} tax{exempt > 0 ? ` on ${fmt(taxable)}` : ""}: {fmt(tax)}</span>
       <span className="ad-tax-badge net">Net: {fmt(net)}</span>
     </span>
   );
@@ -93,7 +94,7 @@ export default function TaxCustomReport({ reports, onSelectReport }) {
       .sort((a, b) => (a.date > b.date ? 1 : -1));
   }, [reports, rangeStart, rangeEnd]);
 
-  const summary = useMemo(() => summarizeReports(rangeReports), [rangeReports]);
+  const summary = useMemo(() => summarizeReports(rangeReports, restaurantTaxRate), [rangeReports]);
 
   const handleDownload = () => {
     const pdfDoc = generateTaxCustomRangePDF({ rangeStart, rangeEnd, summary, dailyReports: rangeReports });
@@ -174,7 +175,7 @@ export default function TaxCustomReport({ reports, onSelectReport }) {
               </div>
             )}
             <div className="ad-summary-card">
-              <div className="ad-summary-label">Tax (7%)</div>
+              <div className="ad-summary-label">Tax ({restaurantTaxLabel})</div>
               <div className="ad-summary-value">{fmt(summary.tax)}</div>
             </div>
             <div className="ad-summary-card primary">

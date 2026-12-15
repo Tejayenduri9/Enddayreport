@@ -1,5 +1,5 @@
 import jsPDF from "jspdf";
-import { restaurantLogo as logo, restaurantTheme } from "./restaurantConfig.js";
+import { restaurantLogo as logo, restaurantTheme, restaurantTaxRate, restaurantTaxLabel } from "./restaurantConfig.js";
 import { buildTheme } from "./themeUtils.js";
 const T = buildTheme(restaurantTheme);
 
@@ -48,8 +48,8 @@ export function generateAuditPDF({ monthLabel, dayRows, summary, exemptRows = []
   // --- Summary strip ---
   const hasExempt = summary.totalTaxExempt > 0;
   const sumLabels = [
-    ...(hasExempt ? ["Total Sale", "Tax Exempt (No 7%)"] : []),
-    "Total Taxable Sale", "Total Tax (7%)", "Net Sale (Tax Removed)",
+    ...(hasExempt ? ["Total Sale", `Tax Exempt (No ${restaurantTaxLabel})`] : []),
+    "Total Taxable Sale", `Total Tax (${restaurantTaxLabel})`, "Net Sale (Tax Removed)",
   ];
   const sumValues = [
     ...(hasExempt ? [fmt(summary.totalSale), fmt(summary.totalTaxExempt)] : []),
@@ -72,9 +72,9 @@ export function generateAuditPDF({ monthLabel, dayRows, summary, exemptRows = []
   y += 30;
 
   // --- Cash / Credit Card / Online / Catering breakdown ---
-  // The 7% is on the sale minus its tax-exempt part; the exempt part stays in
+  // The tax is on the sale minus its tax-exempt part; the exempt part stays in
   // the sale, so Net = sale - tax.
-  const taxOf = (v, exempt = 0) => Math.max(0, v - exempt) * 0.07;
+  const taxOf = (v, exempt = 0) => Math.max(0, v - exempt) * restaurantTaxRate;
   const netOf = (v, exempt = 0) => v - taxOf(v, exempt);
   const colGap = 4;
   const breakdownColW = (cw - colGap * 3) / 4;
@@ -100,11 +100,11 @@ export function generateAuditPDF({ monthLabel, dayRows, summary, exemptRows = []
         doc.setFont("helvetica", "normal").setFontSize(6.5);
         doc.setTextColor(196, 130, 60);
         if (exempt > 0) {
-          doc.text(`Tax exempt (no 7%): ${fmt(exempt)}`, x + breakdownColW - colGap, by, { align: "right" });
+          doc.text(`Tax exempt (no ${restaurantTaxLabel}): ${fmt(exempt)}`, x + breakdownColW - colGap, by, { align: "right" });
           by += 3.8;
-          doc.text(`-7% tax on ${fmt(value - exempt)}: ${fmt(taxOf(value, exempt))}`, x + breakdownColW - colGap, by, { align: "right" });
+          doc.text(`-${restaurantTaxLabel} tax on ${fmt(value - exempt)}: ${fmt(taxOf(value, exempt))}`, x + breakdownColW - colGap, by, { align: "right" });
         } else {
-          doc.text(`-7% tax: ${fmt(taxOf(value))}`, x + breakdownColW - colGap, by, { align: "right" });
+          doc.text(`-${restaurantTaxLabel} tax: ${fmt(taxOf(value))}`, x + breakdownColW - colGap, by, { align: "right" });
         }
         by += 3.8;
         doc.setTextColor(60, 130, 70);
@@ -246,7 +246,7 @@ export function generateAuditPDF({ monthLabel, dayRows, summary, exemptRows = []
 
   // --- Tax-exempt sales: every exempt sale in the month, at the bottom ---
   if (exemptRows.length > 0) {
-    const exHeaders = ["Date", "Name", "Tax Exempt Number", "Paid By", "Tax Exempt Amount", "7% Tax Not Charged"];
+    const exHeaders = ["Date", "Name", "Tax Exempt Number", "Paid By", "Tax Exempt Amount", `${restaurantTaxLabel} Tax Not Charged`];
     const exW = [cw * 0.17, cw * 0.27, cw * 0.16, cw * 0.14, cw * 0.13, cw * 0.13];
     const drawExRow = (cells, style) => {
       let ex = margin;

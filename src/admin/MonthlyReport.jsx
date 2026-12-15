@@ -1,3 +1,4 @@
+import { restaurantTaxRate } from "../restaurantConfig.js";
 import { useState, useMemo } from "react";
 import { generateMonthlyPDF } from "../reportPdfWeekly";
 import { summarizeReports } from "../salesMath";
@@ -22,7 +23,7 @@ export default function MonthlyReport({ reports }) {
       .sort((a, b) => (a.date > b.date ? 1 : -1));
   }, [reports, monthStart, monthEnd]);
 
-  const summary = useMemo(() => summarizeReports(monthReports), [monthReports]);
+  const summary = useMemo(() => summarizeReports(monthReports, restaurantTaxRate), [monthReports]);
 
   const handleDownload = () => {
     const pdfDoc = generateMonthlyPDF({

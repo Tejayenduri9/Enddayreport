@@ -38,8 +38,8 @@ export function datesIn(start, end) {
 const pct = (cur, prev) => (prev ? ((cur - prev) / Math.abs(prev)) * 100 : null);
 
 /** Headline numbers for one set of reports. */
-export function metricsOf(reports) {
-  const s = summarizeReports(reports);
+export function metricsOf(reports, taxRate) {
+  const s = summarizeReports(reports, taxRate);
   const days = reports.length;
   let best = null;
   let worst = null;
@@ -92,7 +92,7 @@ export const METRIC_ROWS = [
   ["avgDaily", "Average sales per day", "money"],
   ["days", "Days reported", "count"],
   ["giftCard", "Gift cards redeemed", "money"],
-  ["tax", "Tax (7%)", "money"],
+  ["tax", "Tax", "money"],
   ["netExclTax", "Net sales (excl. tax)", "money"],
 ];
 
@@ -107,7 +107,7 @@ export const CHANNELS = [
 ];
 
 /**
- * @param restaurants [{ key, name, color, reports }] — reports cover prior + current range
+ * @param restaurants [{ key, name, color, taxRate, reports }] — reports cover prior + current range
  * @returns everything the dashboard renders
  */
 export function buildAnalysis(restaurants, start, end) {
@@ -117,16 +117,21 @@ export function buildAnalysis(restaurants, start, end) {
   const rows = restaurants.map((rest) => {
     const current = rest.reports.filter((r) => inRange(r, start, end));
     const previous = rest.reports.filter((r) => inRange(r, prior.start, prior.end));
-    const m = metricsOf(current);
-    const p = metricsOf(previous);
+    const m = metricsOf(current, rest.taxRate);
+    const p = metricsOf(previous, rest.taxRate);
     const change = Object.fromEntries(METRIC_ROWS.map(([k]) => [k, pct(m[k], p[k])]));
     return { ...rest, current, previous, metrics: m, prior: p, change };
   });
 
   const allCurrent = rows.flatMap((r) => r.current);
   const allPrevious = rows.flatMap((r) => r.previous);
-  const combinedMetrics = metricsOf(allCurrent);
-  const combinedPrior = metricsOf(allPrevious);
+  const combinedMetrics = metricsOf(allCurrent, 0);
+  const combinedPrior = metricsOf(allPrevious, 0);
+  // Restaurants have different tax rates, so combined tax is the sum of each one's own.
+  for (const k of ["tax", "netExclTax"]) {
+    combinedMetrics[k] = rows.reduce((s, r) => s + r.metrics[k], 0);
+    combinedPrior[k] = rows.reduce((s, r) => s + r.prior[k], 0);
+  }
   // Per-day averages for the combined column are per restaurant-day, which is misleading;
   // show the sum of each restaurant's daily average instead (what the group makes on an average day).
   combinedMetrics.avgDaily = rows.reduce((s, r) => s + r.metrics.avgDaily, 0);
