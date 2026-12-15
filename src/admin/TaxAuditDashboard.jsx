@@ -1,4 +1,4 @@
-import { restaurantTaxRate, restaurantTaxLabel } from "../restaurantConfig.js";
+import { restaurantName, restaurantTaxRate, restaurantTaxLabel } from "../restaurantConfig.js";
 import { useState, useMemo, useEffect } from "react";
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import { auth, db } from "../firebase";
@@ -127,7 +127,7 @@ export default function TaxAuditDashboard({ reports, onBack }) {
           ownerEmails: recipients,
           emailBody: `Attached is the monthly audit report for ${label}.`,
           isUpdate: false,
-          subjectOverride: `Spice Malabar ${label} - Tax Report`,
+          subjectOverride: `${restaurantName} ${label} - Tax Report`,
           attachmentFilename: `${label} Audit Report.pdf`,
         }),
       });
