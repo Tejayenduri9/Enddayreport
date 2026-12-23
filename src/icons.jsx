@@ -13,4 +13,7 @@ export const Icons = {
   wifiOff: svg(<><path d="M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 5-2.7M14.5 10.4A10 10 0 0 1 19 13M2 9.5a15 15 0 0 1 4.5-2.8M10.7 5.1A15 15 0 0 1 22 9.5" /><circle cx="12" cy="20" r="0.6" fill="currentColor" /></>),
   mail: svg(<><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="m4 7 8 6 8-6" /></>),
   check: svg(<path d="m5 12.5 4.5 4.5L19 7.5" />),
+  box: svg(<><path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5v-9Z" /><path d="M3.5 7.5 12 12l8.5-4.5M12 12v9" /></>),
+  report: svg(<><path d="M6 3.5h8l4 4v13H6v-17Z" /><path d="M14 3.5v4h4M9 12.5h6M9 16h4" /></>),
+  plus: svg(<path d="M12 5v14M5 12h14" />),
 };

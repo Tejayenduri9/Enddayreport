@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { db, kioskAuth } from "./kioskFirebase";
 import useDeviceAccess from "./useDeviceAccess";
 import KioskConnect from "./KioskConnect";
+import FrontDesk from "./catering/FrontDesk";
 import { AuthScreen } from "./authUi";
 import { Icons } from "./icons";
 import { authedFetch } from "./authedFetch";
@@ -189,6 +190,8 @@ function App() {
   const [emailImportPreview, setEmailImportPreview] = useState(null);
   const [pagePin, setPagePin] = useState("");
   const [pagePinError, setPagePinError] = useState(false);
+  // Something typed in the catering box register but not saved yet.
+  const [cateringDirty, setCateringDirty] = useState(false);
 
   // Auto-apply new deploys, but only when nothing would be lost: the form has no
   // typed-in values, no modal is open, nothing is submitting, and we're not
@@ -205,7 +208,7 @@ function App() {
     cateringNotes.every((c) => !c.name && !c.cateringDate && !c.paymentType && !c.amount) &&
     taxExemptEntries.every(taxExemptIsBlank);
   useAutoRefresh(() =>
-    formIsPristine && !loading && !modal.open && !loadModalOpen && !isEditMode
+    formIsPristine && !loading && !modal.open && !loadModalOpen && !isEditMode && !cateringDirty
   );
 
   // This device's connection to the restaurant (approved from the admin
@@ -995,6 +998,9 @@ function App() {
       {!deviceApproved ? (
         <KioskConnect device={device} />
       ) : !unlocked ? (
+        <FrontDesk
+          onDirtyChange={setCateringDirty}
+          passcodeScreen={
         <AuthScreen subtitle={device.name || "Daily report"}>
           <form onSubmit={(e) => { e.preventDefault(); handlePageUnlock(); }}>
             <div className="au-icon">{Icons.lock}</div>
@@ -1019,6 +1025,8 @@ function App() {
             </div>
           </form>
         </AuthScreen>
+          }
+        />
       ) : (
         <div className="rs-wrapper">
           <div className="rs-card">
