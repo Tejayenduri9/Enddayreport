@@ -1,5 +1,5 @@
 import {
-  addDoc, collection, doc, limit, onSnapshot, orderBy, query,
+  addDoc, collection, deleteDoc, doc, limit, onSnapshot, orderBy, query,
   runTransaction, serverTimestamp,
 } from "firebase/firestore";
 import { db } from "../kioskFirebase";
@@ -115,6 +115,11 @@ export function addRecord({ name, phone, date, boxes, givenBy }) {
     status: "pending",
     createdAt: serverTimestamp(),
   });
+}
+
+// Deletes an entry for good. The register asks for the report PIN first.
+export function deleteRecord(id) {
+  return deleteDoc(doc(db, "cateringBoxes", id));
 }
 
 // Marks a record collected. Fails if it was already collected (e.g. from

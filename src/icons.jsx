@@ -16,4 +16,5 @@ export const Icons = {
   box: svg(<><path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5v-9Z" /><path d="M3.5 7.5 12 12l8.5-4.5M12 12v9" /></>),
   report: svg(<><path d="M6 3.5h8l4 4v13H6v-17Z" /><path d="M14 3.5v4h4M9 12.5h6M9 16h4" /></>),
   plus: svg(<path d="M12 5v14M5 12h14" />),
+  trash: svg(<><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.8 12.5a1 1 0 0 0 1 .9h7.4a1 1 0 0 0 1-.9L17.5 7" /><path d="M10 11v6M14 11v6" /></>),
 };

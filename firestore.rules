@@ -145,8 +145,8 @@ service cloud.firestore {
 
     // Catering box register (Catering boxes on the device's locked screen).
     // Connected devices log boxes sent out ('pending') and mark them
-    // 'collected' once - a collected entry can't be changed again. Only an
-    // admin can delete an entry.
+    // 'collected' once - a collected entry can't be changed again. Devices
+    // can delete an entry (the register asks for the manager PIN first).
     function validStaffName(n) {
       return n is string && n.size() > 0 && n.size() <= 30;
     }
@@ -175,7 +175,7 @@ service cloud.firestore {
                     && validStaffName(request.resource.data.collectedBy)
                     && request.resource.data.collectedAt == request.time;
 
-      allow delete: if isAdmin();
+      allow delete: if isAdmin() || isKiosk();
     }
 
     // Employee names for the catering register's dropdowns. Devices can add

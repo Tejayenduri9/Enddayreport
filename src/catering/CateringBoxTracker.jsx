@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Icons } from "../icons";
 import {
-  RECORD_LIMIT, addEmployee, addRecord, cleanEmployeeName, collectRecord,
+  RECORD_LIMIT, addEmployee, addRecord, cleanEmployeeName, collectRecord, deleteRecord,
   employeeNameProblem, removeEmployee, watchEmployees, watchRecords,
 } from "./cateringBoxesData";
 import "./cateringBoxes.css";
@@ -38,6 +39,9 @@ const fmtPhone = (v) => {
   if (d.length < 7) return `(${d.slice(0, 3)}) ${d.slice(3)}`;
   return `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}`;
 };
+
+// Deleting an entry needs the manager's report PIN (the one for editing past reports).
+const DELETE_PIN = import.meta.env.VITE_REPORT_PIN || "1234";
 
 const parseBoxes = (v) => (/^\d+$/.test(String(v).trim()) ? Number(v) : NaN);
 
@@ -194,6 +198,37 @@ export default function CateringBoxTracker({ onDirtyChange }) {
     }
     setSavingName(false);
   };
+
+  const [delTarget, setDelTarget] = useState(null); // record being deleted
+  const [delPin, setDelPin] = useState("");
+  const [delError, setDelError] = useState("");
+  const [deleting, setDeleting] = useState(false);
+
+  const closeDelete = () => { if (deleting) return; setDelTarget(null); setDelPin(""); setDelError(""); };
+
+  const confirmDelete = async (e) => {
+    e.preventDefault();
+    if (!delTarget || deleting) return;
+    if (delPin !== DELETE_PIN) { setDelError("That PIN isn't right. Try again."); setDelPin(""); return; }
+    setDeleting(true);
+    try {
+      await deleteRecord(delTarget.id);
+      setNotice({ type: "success", text: `Deleted ${delTarget.name}.` });
+      setCollectors((c) => { const n = { ...c }; delete n[delTarget.id]; return n; });
+      setDelTarget(null); setDelPin(""); setDelError("");
+    } catch (err) {
+      console.error(err);
+      setDelError("Couldn't delete the entry. Check the internet connection and try again.");
+    }
+    setDeleting(false);
+  };
+
+  useEffect(() => {
+    if (!delTarget) return;
+    const onKey = (e) => { if (e.key === "Escape") closeDelete(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   const collect = async (rec) => {
     const by = collectors[rec.id];
@@ -518,7 +553,15 @@ export default function CateringBoxTracker({ onDirtyChange }) {
                       </span>
                     )}
                   </span>
-                  <span role="cell" className="c-status" data-label="Status"><StatusBadge status={r.status} /></span>
+                  <span role="cell" className="c-status" data-label="Status">
+                    <StatusBadge status={r.status} />
+                    <button
+                      type="button" className="cb-del-btn" title="Delete entry" aria-label={`Delete ${r.name}`}
+                      onClick={() => { setDelTarget(r); setDelPin(""); setDelError(""); }}
+                    >
+                      {Icons.trash}
+                    </button>
+                  </span>
                 </div>
               );
             })}
@@ -529,6 +572,41 @@ export default function CateringBoxTracker({ onDirtyChange }) {
           <p className="cb-foot-note">Showing the latest {RECORD_LIMIT} entries.</p>
         )}
       </section>
+
+      {delTarget && createPortal(
+        <div className="cb-overlay" onClick={closeDelete}>
+          <form
+            className="cb-modal" role="dialog" aria-modal="true" aria-labelledby="cb-del-title"
+            onClick={(e) => e.stopPropagation()} onSubmit={confirmDelete}
+          >
+            <div className="cb-modal-icon">{Icons.trash}</div>
+            <h2 id="cb-del-title" className="cb-modal-title">Delete this entry?</h2>
+            <div className="cb-modal-entry">
+              <strong>{delTarget.name}</strong>
+              <span>
+                {fmtDate(delTarget.date)} · {delTarget.boxes} box{Number(delTarget.boxes) === 1 ? "" : "es"} · Given by {delTarget.givenBy}
+              </span>
+              <span>{delTarget.status === "collected" ? `Collected by ${delTarget.collectedBy}` : "Pending"}</span>
+            </div>
+            <p className="cb-modal-text">This can&apos;t be undone. Enter the manager PIN to delete it.</p>
+            <input
+              className="cb-input cb-pin" type="password" inputMode="numeric" autoComplete="off" maxLength={10}
+              placeholder="PIN" aria-label="Manager PIN" autoFocus
+              value={delPin}
+              onChange={(e) => { setDelPin(e.target.value); setDelError(""); }}
+              aria-invalid={!!delError}
+            />
+            {delError && <div className="cb-err" role="alert">{delError}</div>}
+            <div className="cb-modal-actions">
+              <button type="button" className="cb-btn ghost" onClick={closeDelete} disabled={deleting}>Cancel</button>
+              <button type="submit" className="cb-btn danger" disabled={deleting || !delPin}>
+                {deleting ? "Deleting…" : "Delete"}
+              </button>
+            </div>
+          </form>
+        </div>,
+        document.body
+      )}
     </div>
   );
 }
