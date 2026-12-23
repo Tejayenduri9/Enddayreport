@@ -428,8 +428,64 @@
 }
 
 .cb-filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-.cb-date-filter { display: flex; gap: 4px; align-items: center; }
-.cb-date-filter .cb-input { width: auto; min-width: 150px; }
+.cb-date-filter { display: flex; gap: 6px; align-items: center; }
+
+.cb-date-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 14px 0 12px;
+  border-radius: 11px;
+  background: var(--cb-soft);
+  color: var(--cb-muted);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+}
+
+.cb-date-pill:hover { background: #f0e3d8; color: var(--cb-ink); }
+.cb-date-pill.on { background: #fff; color: var(--brand); font-weight: 600; box-shadow: inset 0 0 0 1.5px var(--brand-border); }
+.cb-date-pill:focus-within { box-shadow: 0 0 0 3px var(--brand-glow); }
+.cb-date-pill.on:focus-within { box-shadow: inset 0 0 0 1.5px var(--brand-border), 0 0 0 3px var(--brand-glow); }
+.cb-date-pill-icon { display: flex; }
+.cb-date-pill-icon svg { width: 17px; height: 17px; }
+
+/* The real input: invisible, covering the pill, so taps open the picker. */
+.cb-date-pill input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  font-size: 16px;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.cb-date-pill input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+
+.cb-date-clear {
+  width: 34px;
+  height: 34px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--cb-faint);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.cb-date-clear:hover { background: var(--cb-soft); color: var(--cb-ink); }
 
 .cb-seg {
   display: inline-flex;
@@ -464,8 +520,11 @@
 .cb-row {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1.05fr) minmax(0, 0.95fr) minmax(0, 0.6fr) minmax(0, 0.8fr) minmax(0, 1.9fr) minmax(0, 1.25fr);
-  gap: 14px;
+  /* name, phone, date, boxes, given by, collected by, status, delete */
+  grid-template-columns:
+    minmax(136px, 1.4fr) minmax(122px, 1fr) minmax(104px, 0.9fr) minmax(92px, 0.6fr)
+    minmax(80px, 0.8fr) minmax(204px, 1.8fr) minmax(100px, 0.8fr) 34px;
+  gap: 12px;
   align-items: center;
   padding: 12px 24px;
   border-top: 1px solid #f3e9e0;
@@ -473,7 +532,10 @@
   min-height: 64px;
 }
 
-.cb-row .num { text-align: right; font-variant-numeric: tabular-nums; padding-right: 12px; }
+.cb-row .num { text-align: center; font-variant-numeric: tabular-nums; }
+.cb-thead > span { white-space: nowrap; }
+
+.cb-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 .cb-thead {
   min-height: 0;
@@ -482,7 +544,7 @@
   background: var(--brand-tint2);
   font-size: 11.5px;
   font-weight: 700;
-  letter-spacing: 1.3px;
+  letter-spacing: 1px;
   text-transform: uppercase;
   color: var(--cb-muted);
 }
@@ -497,8 +559,8 @@
 .cb-row.collected::after {
   content: "";
   position: absolute;
-  left: 16px;
-  right: 16px;
+  left: 20px;
+  right: 24px;
   top: 50%;
   height: 2px;
   margin-top: -1px;
@@ -539,7 +601,8 @@
 .cb-badge.pending i { width: 7px; height: 7px; border-radius: 50%; background: var(--cb-warn-line); }
 .cb-badge.collected { background: var(--cb-ok-bg); color: var(--cb-ok); }
 
-.c-status { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.c-status { display: flex; align-items: center; }
+.c-actions { display: flex; justify-content: center; }
 
 /* Above the strikethrough line so it stays clickable and clear. */
 .cb-del-btn {
@@ -624,7 +687,6 @@
 }
 
 .cb-modal-entry strong { font-size: 15px; font-weight: 600; color: var(--cb-ink); }
-.cb-modal-text { margin: 0; font-size: 14px; line-height: 1.5; color: var(--cb-muted); }
 .cb-pin { text-align: center; font-size: 22px; letter-spacing: 8px; }
 .cb-pin::placeholder { letter-spacing: 2px; font-size: 16px; }
 .cb-modal-actions { display: flex; gap: 8px; margin-top: 4px; }
@@ -688,29 +750,31 @@
 }
 
 /* Register rows become cards on tablets (portrait and landscape) and phones. */
-@media (max-width: 1200px) {
+/* The table needs about 1340px; narrower screens get cards. */
+@media (max-width: 1339px) {
   .cb-thead { display: none; }
 
   .cb-row {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto auto;
     grid-template-areas:
-      "name status"
-      "date boxes"
-      "phone phone"
-      "given given"
-      "coll coll";
+      "name status actions"
+      "date boxes boxes"
+      "phone phone phone"
+      "given given given"
+      "coll coll coll";
     gap: 6px 12px;
     padding: 14px 16px;
   }
 
   .c-name { grid-area: name; font-size: 16px; }
-  .c-status { grid-area: status; justify-self: end; justify-content: flex-end; }
+  .c-status { grid-area: status; justify-self: end; }
+  .c-actions { grid-area: actions; }
   .c-date { grid-area: date; color: var(--cb-muted); font-size: 14px; }
   .c-boxes { grid-area: boxes; justify-self: end; }
   .c-phone { grid-area: phone; }
   .c-given { grid-area: given; }
   .c-coll { grid-area: coll; }
-  .cb-row .num { padding-right: 0; }
+  .cb-row .num { text-align: right; }
 
   .cb-unit { display: inline; font-weight: 400; color: var(--cb-muted); }
   .c-phone::before, .c-given::before, .cb-row.collected .c-coll::before {
@@ -771,7 +835,7 @@
   .cb-toolbar { padding: 0 16px 14px; }
   .cb-filters { width: 100%; }
   .cb-date-filter { flex: 1 1 100%; }
-  .cb-date-filter .cb-input { flex: 1; }
+  .cb-date-pill { flex: 1; justify-content: center; min-height: 44px; }
   .cb-seg { flex: 1 1 100%; }
   .cb-seg button { flex: 1; }
 

@@ -17,6 +17,12 @@ const fmtDate = (iso) => {
   return new Date(y, m - 1, d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 };
 
+// e.g. "Wed, Dec 23"
+const fmtDateShort = (iso) => {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+};
+
 // e.g. "3:42 PM"
 const fmtTime = (ms) => new Date(ms).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 
@@ -66,7 +72,7 @@ function EmployeeSelect({ value, onChange, employees, id, compact, ariaLabel }) 
       onChange={(e) => onChange(e.target.value)}
       aria-label={ariaLabel}
     >
-      <option value="">Select employee</option>
+      <option value="">{compact ? "Select" : "Select employee"}</option>
       {options.map((n) => <option key={n} value={n}>{n}</option>)}
     </select>
   );
@@ -460,16 +466,26 @@ export default function CateringBoxTracker({ onDirtyChange }) {
       {/* ---- Register ---- */}
       <section className="cb-card cb-register">
         <div className="cb-toolbar">
-          <div className="cb-card-label">Register{filterDate ? ` · ${fmtDate(filterDate)}` : ""}</div>
+          <div className="cb-card-label">Register</div>
           <div className="cb-filters">
             <div className="cb-date-filter">
-              <input
-                type="date" className="cb-input compact" value={filterDate}
-                onChange={(e) => setFilterDate(e.target.value)} aria-label="Filter by date"
-              />
-              {filterDate
-                ? <button type="button" className="cb-btn ghost sm" onClick={() => setFilterDate("")}>All dates</button>
-                : <button type="button" className="cb-btn ghost sm" onClick={() => setFilterDate(todayISO())}>Today</button>}
+              {/* Looks like a button; the real date input sits invisibly on top
+                  so a tap opens the device's own calendar picker. */}
+              <label className={`cb-date-pill${filterDate ? " on" : ""}`}>
+                <span className="cb-date-pill-icon">{Icons.calendar}</span>
+                <span className="cb-date-pill-text">{filterDate ? fmtDateShort(filterDate) : "All dates"}</span>
+                <input
+                  type="date" value={filterDate} max={todayISO()}
+                  onChange={(e) => setFilterDate(e.target.value)}
+                  onClick={(e) => { try { e.currentTarget.showPicker?.(); } catch { /* opens natively */ } }}
+                  aria-label="Filter by date"
+                />
+              </label>
+              {filterDate ? (
+                <button type="button" className="cb-date-clear" onClick={() => setFilterDate("")} aria-label="Show all dates" title="Show all dates">×</button>
+              ) : (
+                <button type="button" className="cb-btn ghost sm" onClick={() => setFilterDate(todayISO())}>Today</button>
+              )}
             </div>
             <div className="cb-seg" role="tablist" aria-label="Filter by status">
               {[["all", "All"], ["pending", "Pending"], ["collected", "Collected"]].map(([k, label]) => (
@@ -505,6 +521,7 @@ export default function CateringBoxTracker({ onDirtyChange }) {
               <span role="columnheader">Given by</span>
               <span role="columnheader">Collected by</span>
               <span role="columnheader">Status</span>
+              <span role="columnheader" className="c-actions"><span className="cb-sr">Delete</span></span>
             </div>
             {visible.map((r) => {
               const done = r.status === "collected";
@@ -555,6 +572,8 @@ export default function CateringBoxTracker({ onDirtyChange }) {
                   </span>
                   <span role="cell" className="c-status" data-label="Status">
                     <StatusBadge status={r.status} />
+                  </span>
+                  <span role="cell" className="c-actions">
                     <button
                       type="button" className="cb-del-btn" title="Delete entry" aria-label={`Delete ${r.name}`}
                       onClick={() => { setDelTarget(r); setDelPin(""); setDelError(""); }}
@@ -588,7 +607,6 @@ export default function CateringBoxTracker({ onDirtyChange }) {
               </span>
               <span>{delTarget.status === "collected" ? `Collected by ${delTarget.collectedBy}` : "Pending"}</span>
             </div>
-            <p className="cb-modal-text">This can&apos;t be undone. Enter the manager PIN to delete it.</p>
             <input
               className="cb-input cb-pin" type="password" inputMode="numeric" autoComplete="off" maxLength={10}
               placeholder="PIN" aria-label="Manager PIN" autoFocus
