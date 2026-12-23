@@ -45,6 +45,37 @@
   padding: max(28px, env(safe-area-inset-top)) 18px 24px;
   background: linear-gradient(175deg, color-mix(in srgb, var(--brand) 80%, #fff) 0%, var(--brand) 45%, var(--brand-dark) 100%);
   color: #fff;
+  transition: width 0.2s ease, padding 0.2s ease;
+}
+
+/* Collapse / expand button at the bottom of the sidebar. */
+.fd-collapse {
+  margin-top: auto;
+  align-self: flex-end;
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.fd-collapse:hover { background: rgba(255, 255, 255, 0.22); }
+.fd-collapse:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.fd-collapse svg { width: 20px; height: 20px; transition: transform 0.2s ease; }
+
+/* Collapsed: a narrow strip of icons (wide screens only; tablets already get a rail). */
+@media (min-width: 961px) {
+  .fd-side.collapsed { width: 84px; padding-left: 14px; padding-right: 14px; }
+  .fd-side.collapsed .fd-nav-item { justify-content: center; padding: 10px 0; }
+  .fd-side.collapsed .fd-nav-text { display: none; }
+  .fd-side.collapsed .fd-collapse { align-self: center; }
+  .fd-side.collapsed .fd-collapse svg { transform: rotate(180deg); }
 }
 
 .fd-nav { display: flex; flex-direction: column; gap: 6px; }
@@ -104,6 +135,7 @@
 /* =================== Register page =================== */
 
 .cb-page {
+  container-type: inline-size; /* the register picks table or cards from its own width */
   width: 100%;
   max-width: 1120px;
   margin: 0 auto;
@@ -747,11 +779,13 @@
   .fd-nav-hint { display: none; }
   .fd-nav-icon { width: 40px; height: 40px; }
   .cb-page { padding: max(28px, env(safe-area-inset-top)) 24px 40px; }
+  .fd-collapse { display: none; }
 }
 
 /* Register rows become cards on tablets (portrait and landscape) and phones. */
-/* The table needs about 1340px; narrower screens get cards. */
-@media (max-width: 1339px) {
+/* The table needs about 1000px of room; with less (narrow screen or open
+   sidebar) the register shows cards. */
+@container (max-width: 1003px) {
   .cb-thead { display: none; }
 
   .cb-row {
